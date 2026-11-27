@@ -82,6 +82,10 @@ def ensure(query, retry=0, language="ur", regenerate=0):
     if not auto_enabled(): return {"status": "auto_disabled"}
     if not ready_profiles("review"): return {"status": "needs_configuration"}
     if cint(regenerate) and frappe.db.exists("AI Query Review", key):
+        current = frappe.db.get_value("AI Query Review", key, ["status", "modified"], as_dict=True)
+        # A review that is already being built is left alone; the button then waits for it.
+        if current.status in {"Queued", "Working"} and (now_datetime() - get_datetime(current.modified)).total_seconds() < 660:
+            return {"status": "queued"}
         # Explicit request for a new review: reopen even a Complete saved review.
         frappe.db.set_value("AI Query Review", key, {"status": "Queued", "error": ""})
     if cint(retry) and frappe.db.exists("AI Query Review", key):
@@ -146,6 +150,7 @@ def run(query, reviewer=None, language="ur"):
         record.status = "Working"; record.attempt_date = today(); record.attempts = cint(record.attempts) + 1; record.error = ""; record.budget_signature = budget_signature()
         record.save(ignore_permissions=True); frappe.db.commit()
         result = staff_review.collect_review(doc, config, language)
+        record.reload()
         record.status = "Complete" if result.get("ai_status") == "complete" else "Unavailable"
         record.result_json = json.dumps(result, default=str, ensure_ascii=False)
         record.error = "" if record.status == "Complete" else "No valid cited summary generated. Check connection, budget and readable current documents."
