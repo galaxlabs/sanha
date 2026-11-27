@@ -36,15 +36,23 @@ def valid_cas(cas):
 def extract_components(text):
     """Components listed with a valid CAS number: name before the number on the same line, and any percentage."""
     found, seen = [], set()
-    for line in re.split(r"[\r\n|]+", text or ""):
+    for line in re.split(r"[\r\n]+", text or ""):
         for match in CAS_PATTERN.finditer(line):
             cas = match.group(0)
             if cas in seen or not valid_cas(cas):
                 continue
             seen.add(cas)
-            before = re.sub(r"(?i)\bcas(?:\s*(?:no\.?|number|#))?\s*[:.]?\s*$", "", line[:match.start()]).strip(" :;,-–\t")
-            name = re.split(r"\s{2,}|\t", before)[-1][-80:].strip(" :;,-–") if before else ""
-            percent = PERCENT_PATTERN.search(line)
+            cells = [cell.strip() for cell in line.split("|")] if "|" in line else None
+            if cells:
+                # Table row (Excel sheet or table text): the name is the first text cell, the amount follows the CAS cell.
+                position = next(i for i, cell in enumerate(cells) if cas in cell)
+                name = next((cell for cell in cells[:position] if re.search(r"[A-Za-z]{3}", cell)), "")[:80]
+                rest = " ".join(cells[position + 1:])
+                percent = PERCENT_PATTERN.search(rest) or re.search(r"(?:[<>≤≥]\s*)?\d{1,3}(?:[.,]\d+)?(?:\s*(?:-|–|to)\s*\d{1,3}(?:[.,]\d+)?)?", rest)
+            else:
+                before = re.sub(r"(?i)\bcas(?:\s*(?:no\.?|number|#))?\s*[:.]?\s*$", "", line[:match.start()]).strip(" :;,-–\t")
+                name = re.split(r"\s{2,}|\t", before)[-1][-80:].strip(" :;,-–") if before else ""
+                percent = PERCENT_PATTERN.search(line)
             found.append({"cas": cas, "name": name, "percent": percent.group(0).strip() if percent else ""})
             if len(found) >= 10:
                 return found

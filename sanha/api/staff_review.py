@@ -108,6 +108,14 @@ def text_pages(content, url):
         reader = PdfReader(io.BytesIO(content))
         pages = [(index + 1, (page.extract_text() or "")) for index, page in enumerate(reader.pages[:20])]
         return pages, len(reader.pages) > 20
+    if url.lower().endswith(".xlsx"):
+        from openpyxl import load_workbook
+        workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+        pages = []
+        for index, sheet in enumerate(workbook.worksheets[:20]):
+            rows = [" | ".join(str(cell) for cell in row if cell is not None) for row in sheet.iter_rows(values_only=True)]
+            pages.append((index + 1, chr(10).join(row for row in rows if row)[:20000]))
+        return pages, len(workbook.worksheets) > 20
     if url.lower().endswith((".txt", ".csv")):
         return [(1, content.decode("utf-8", errors="replace"))], False
     return [], False
@@ -146,10 +154,10 @@ def vision_text(content, url, page_number, config, query=None):
     return str(parsed.get("text", ""))[:12000]
 
 
-def read_documents(doc, config=None, vision_budget=8):
+def read_documents(doc, config=None, vision_budget=12):
     results, sources, signatures = [], [], []
     complete = True
-    vision_remaining = max(0, min(int(vision_budget), 8))
+    vision_remaining = max(0, min(int(vision_budget), 12))
     vision_enabled = config is not None and has_ready_provider("vision")
     for index, row in enumerate(doc.documents or []):
         ref = f"D{index + 1}"
@@ -163,6 +171,10 @@ def read_documents(doc, config=None, vision_budget=8):
                 complete = False
                 item["warning"] = "Text review limited to first 20 documents; file fingerprint still checked."
                 continue
+            if url.lower().endswith((".doc", ".xls", ".ppt")):
+                item["warning"] = "Old Office format (.doc/.xls/.ppt) cannot be read; ask for PDF, DOCX or XLSX."
+                item["extraction_status"] = "unsupported_format"
+                continue
             is_word = url.lower().endswith(".docx")
             word = None
             if is_word:
@@ -175,12 +187,13 @@ def read_documents(doc, config=None, vision_budget=8):
                 frappe.cache().set_value(native_key, {"pages": pages, "truncated": truncated}, expires_in_sec=86400 * 7)
             else:
                 pages, truncated = cached_native["pages"], cached_native["truncated"]
-            if not pages and url.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            if not pages and url.lower().endswith((".jpg", ".jpeg", ".jfif", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff")):
                 pages = [(1, "")]
             item["truncated"] = truncated
             for number, text in pages:
                 extraction = "Word text extraction (logical section, not physical page)" if is_word else "PDF/text extraction"
-                if not text.strip() and vision_enabled:
+                if len(re.sub(r"\W+", "", text or "")) < 40 and vision_enabled:
+                    original = text or ""
                     try:
                         vision_key = "ai-document-vision:v2:" + hashlib.sha256(f"{digest}:{number}:{routing_signature('vision')}".encode()).hexdigest()
                         text = frappe.cache().get_value(vision_key, expires=True)
@@ -190,7 +203,10 @@ def read_documents(doc, config=None, vision_budget=8):
                             frappe.cache().set_value(vision_key, text, expires_in_sec=86400 * 7)
                         elif text is None:
                             text = ""
-                        extraction = "AI vision transcription — verify against original"
+                        if len(text.strip()) > len(original.strip()):
+                            extraction = "AI vision transcription — verify against original"
+                        else:
+                            text = original
                     except Exception as error:
                         text = ""
                         item["warning"] = "Vision transcription failed; manual document review required."
