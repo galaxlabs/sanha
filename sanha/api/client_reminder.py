@@ -89,8 +89,27 @@ def eligible(settings=None):
     return due, skipped
 
 
+LOGO_URL = "https://evaluation.sanha.org.pk/files/sanha-logo.png"
+STYLE = """
+  body { margin: 0; padding: 24px 12px; background: #eef2f1; font-family: Tahoma, Arial, sans-serif; color: #1f2937; }
+  .mail { max-width: 640px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #dbe4e3; }
+  .head { text-align: center; padding: 22px 16px 12px; border-bottom: 3px solid #2c9f98; }
+  .head img { height: 68px; }
+  .head h1 { margin: 8px 0 0; font-size: 18px; color: #1f5f5b; }
+  .subject { padding: 10px 20px; background: #f3f8f7; font-size: 13px; color: #475569; }
+  .section { padding: 20px 24px; line-height: 1.9; font-size: 15px; }
+  .ur { direction: rtl; text-align: right; font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", Tahoma, Arial, sans-serif; }
+  .en { direction: ltr; text-align: left; border-top: 1px dashed #cbd5e1; }
+  ul { margin: 6px 0 12px; padding-inline-start: 22px; }
+  .button { text-align: center; margin: 18px 0 6px; }
+  .button a { background: #2c9f98; color: #ffffff; text-decoration: none; padding: 11px 26px; border-radius: 8px; display: inline-block; }
+  .foot { padding: 14px 20px 18px; font-size: 12px; color: #6b7280; text-align: center; background: #f8fafa; border-top: 1px solid #e5e7eb; line-height: 1.7; }
+"""
+
+
 def render(item, settings=None):
-    """Subject and HTML body for one client. Inline styles so mail programs keep the layout."""
+    """Subject and HTML body for one client, in the design of the first approved preview.
+    The <style> block gives the exact look; the same rules are repeated inline for mail programs that drop <style>."""
     settings = settings or _settings()
     name = html.escape(item.get("client_name") or "")
     link = html.escape(settings.portal_link)
@@ -104,32 +123,59 @@ def render(item, settings=None):
     else:
         ur_line = "ہم نے دیکھا کہ SANHA پورٹل پر آپ کی طرف سے ابھی تک کوئی خام مال کی Query جمع نہیں ہوئی۔ امید ہے آپ کا کام بخوبی چل رہا ہے۔"
         en_line = "We noticed that no raw material query has been submitted from your account on the SANHA portal yet. We hope your operations are running smoothly."
-    logo = get_url("/files/sanha-logo.png") if frappe.db.exists("File", {"file_url": "/files/sanha-logo.png"}) else ""
-    button = lambda text: f'<div style="text-align:center;margin:18px 0 6px"><a href="{link}" style="background:#2c9f98;color:#ffffff;text-decoration:none;padding:11px 26px;border-radius:8px;display:inline-block">{text}</a></div>'
-    li = 'style="margin:2px 0"'
-    body = f"""<div style="background:#eef2f1;padding:20px 10px;font-family:Tahoma,Arial,sans-serif;color:#1f2937">
-<div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dbe4e3">
-<div style="text-align:center;padding:22px 16px 12px;border-bottom:3px solid #2c9f98">
-{f'<img src="{logo}" alt="SANHA" style="height:68px">' if logo else ''}
-<h1 style="margin:8px 0 0;font-size:18px;color:#1f5f5b">SANHA Halal Pakistan</h1></div>
-<div dir="rtl" style="padding:20px 24px;line-height:1.9;font-size:15px;text-align:right;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq',Tahoma,Arial,sans-serif">
-<p>محترم {name}،</p><p>السلام علیکم۔</p><p>{ur_line}</p>
-<p>اگر آپ نے کوئی نیا خام مال شامل کیا ہے، سپلائر یا مینوفیکچرر بدلا ہے، یا آپ کی کسی دستاویز کی میعاد ختم ہونے والی ہے، تو پورٹل پر یہ کام جلد ہو سکتے ہیں:</p>
-<ul style="margin:6px 0 12px;padding-right:22px"><li {li}>نئے خام مال کی Query دستاویزات کے ساتھ جمع کرائیں</li><li {li}>پچھلی Queries کی حالت دیکھیں اور منظوریاں ڈاؤن لوڈ کریں</li><li {li}>حلال سرٹیفکیٹ، ایم ایس ڈی ایس اور اسپیسیفکیشن تازہ رکھیں</li></ul>
-{button('پورٹل پر جائیں')}
-<p>کسی مدد یا سوال کے لیے اس ای میل کا جواب دیں، یا ہماری ایویلیوایشن ٹیم سے {reply} یا ‎+92 21 35295263 پر رابطہ کریں۔</p>
-<p>SANHA Halal Pakistan پر اعتماد کا شکریہ۔</p><p>والسلام،<br>شعبہ ایویلیوایشن<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p></div>
-<div dir="ltr" style="padding:20px 24px;line-height:1.8;font-size:15px;text-align:left;border-top:1px dashed #cbd5e1">
-<p>Dear {name},</p><p>Assalam-o-Alaikum.</p><p>{en_line}</p>
-<p>If you have introduced new raw materials, changed suppliers or manufacturers, or have documents close to expiry, the portal lets you handle them quickly:</p>
-<ul style="margin:6px 0 12px;padding-left:22px"><li {li}>Submit a new raw material query with its supporting documents</li><li {li}>Check the status of earlier queries and download approvals</li><li {li}>Keep halal certificates, MSDS and specifications up to date</li></ul>
-{button('Go to the portal')}
-<p>If you need help with a submission or have a question about your certification, reply to this email or contact our evaluation team at {reply} or +92 21 35295263.</p>
-<p>Thank you for your continued trust in SANHA Halal Pakistan.</p><p>Kind regards,<br>Evaluation Department<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p></div>
-<div style="padding:14px 20px 18px;font-size:12px;color:#6b7280;text-align:center;background:#f8fafa;border-top:1px solid #e5e7eb;line-height:1.7">
-Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan<br>
-© {year} SANHA Halal Pakistan · آپ کو یہ پیغام اس لیے ملا کہ آپ کی کمپنی کا SANHA پر سرٹیفیکیشن اکاؤنٹ ہے۔<br>
-You are receiving this message because your company holds a SANHA certification account.</div></div></div>"""
+    s_section = "padding:20px 24px;line-height:1.9;font-size:15px;"
+    s_ur = s_section + "direction:rtl;text-align:right;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq',Tahoma,Arial,sans-serif;"
+    s_en = s_section + "direction:ltr;text-align:left;border-top:1px dashed #cbd5e1;"
+    s_link = "background:#2c9f98;color:#ffffff;text-decoration:none;padding:11px 26px;border-radius:8px;display:inline-block;"
+    button = lambda text: f'<div class="button" style="text-align:center;margin:18px 0 6px"><a href="{link}" style="{s_link}">{text}</a></div>'
+    body = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>{STYLE}</style></head>
+<body style="margin:0;padding:24px 12px;background:#eef2f1;font-family:Tahoma,Arial,sans-serif;color:#1f2937">
+  <div class="mail" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dbe4e3">
+    <div class="head" style="text-align:center;padding:22px 16px 12px;border-bottom:3px solid #2c9f98">
+      <img src="{LOGO_URL}" alt="SANHA" style="height:68px">
+      <h1 style="margin:8px 0 0;font-size:18px;color:#1f5f5b">SANHA Halal Pakistan</h1>
+    </div>
+    <div class="subject" style="padding:10px 20px;background:#f3f8f7;font-size:13px;color:#475569"><strong>Subject:</strong> {html.escape(SUBJECT)}</div>
+
+    <div class="section ur" dir="rtl" style="{s_ur}">
+      <p>محترم {name}،</p>
+      <p>السلام علیکم۔</p>
+      <p>{ur_line}</p>
+      <p>اگر آپ نے کوئی نیا خام مال شامل کیا ہے، سپلائر یا مینوفیکچرر بدلا ہے، یا آپ کی کسی دستاویز کی میعاد ختم ہونے والی ہے، تو پورٹل پر یہ کام جلد ہو سکتے ہیں:</p>
+      <ul style="margin:6px 0 12px;padding-right:22px">
+        <li>نئے خام مال کی Query دستاویزات کے ساتھ جمع کرائیں</li>
+        <li>پچھلی Queries کی حالت دیکھیں اور منظوریاں ڈاؤن لوڈ کریں</li>
+        <li>حلال سرٹیفکیٹ، ایم ایس ڈی ایس اور اسپیسیفکیشن تازہ رکھیں</li>
+      </ul>
+      {button('پورٹل پر جائیں')}
+      <p>کسی مدد یا سوال کے لیے اس ای میل کا جواب دیں، یا ہماری ایویلیوایشن ٹیم سے {reply} یا ‎+92 21 35295263 پر رابطہ کریں۔</p>
+      <p>SANHA Halal Pakistan پر اعتماد کا شکریہ۔</p>
+      <p>والسلام،<br>شعبہ ایویلیوایشن<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p>
+    </div>
+
+    <div class="section en" dir="ltr" style="{s_en}">
+      <p>Dear {name},</p>
+      <p>Assalam-o-Alaikum.</p>
+      <p>{en_line}</p>
+      <p>If you have introduced new raw materials, changed suppliers or manufacturers, or have documents close to expiry, the portal lets you handle them quickly:</p>
+      <ul style="margin:6px 0 12px;padding-left:22px">
+        <li>Submit a new raw material query with its supporting documents</li>
+        <li>Check the status of earlier queries and download approvals</li>
+        <li>Keep halal certificates, MSDS and specifications up to date</li>
+      </ul>
+      {button('Go to the portal')}
+      <p>If you need help with a submission or have a question about your certification, reply to this email or contact our evaluation team at {reply} or +92 21 35295263.</p>
+      <p>Thank you for your continued trust in SANHA Halal Pakistan.</p>
+      <p>Kind regards,<br>Evaluation Department<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p>
+    </div>
+
+    <div class="foot" style="padding:14px 20px 18px;font-size:12px;color:#6b7280;text-align:center;background:#f8fafa;border-top:1px solid #e5e7eb;line-height:1.7">
+      Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan<br>
+      © {year} SANHA Halal Pakistan · آپ کو یہ پیغام اس لیے ملا کہ آپ کی کمپنی کا SANHA پر سرٹیفیکیشن اکاؤنٹ ہے۔<br>
+      You are receiving this message because your company holds a SANHA certification account.
+    </div>
+  </div>
+</body></html>"""
     return SUBJECT, body
 
 

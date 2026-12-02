@@ -307,7 +307,8 @@ scheduler_events = {
 		"sanha.sanha.doctype.client.client.update_all_client_statuses",
 		"sanha.dup_register.scan_and_sync",
 		"sanha.tasks.refresh_copyright_year",
-		"sanha.api.client_reminder.daily"
+		"sanha.api.client_reminder.daily",
+		"sanha.api.material_memory.daily"
 	]
 }
 on_login = "sanha.api.auth.redirect_client_after_login"

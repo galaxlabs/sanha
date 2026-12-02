@@ -11,6 +11,7 @@
   "status",
   "summary",
   "halal_points",
+  "past_requests",
   "source_queries",
   "generated_on",
   "approved_by",
@@ -18,30 +19,112 @@
   "notes"
  ],
  "fields": [
-  {"fieldname": "material", "fieldtype": "Data", "in_list_view": 1, "label": "Material", "reqd": 1},
-  {"fieldname": "material_key", "fieldtype": "Data", "label": "Material Key", "read_only": 1, "search_index": 1},
-  {"fieldname": "material_type", "fieldtype": "Data", "in_list_view": 1, "label": "Material Type / Grade"},
-  {"default": "Draft", "fieldname": "status", "fieldtype": "Select", "in_list_view": 1, "label": "Status", "options": "Draft\nApproved\nRejected"},
-  {"fieldname": "summary", "fieldtype": "Long Text", "label": "Summary"},
-  {"fieldname": "halal_points", "fieldtype": "Long Text", "label": "Halal Points"},
-  {"fieldname": "source_queries", "fieldtype": "Small Text", "label": "Learned From Queries", "read_only": 1},
-  {"fieldname": "generated_on", "fieldtype": "Datetime", "label": "Generated On", "read_only": 1},
-  {"fieldname": "approved_by", "fieldtype": "Link", "label": "Approved By", "options": "User", "read_only": 1},
-  {"fieldname": "approved_on", "fieldtype": "Datetime", "label": "Approved On", "read_only": 1},
-  {"fieldname": "notes", "fieldtype": "Small Text", "label": "Admin Notes"}
+  {
+   "fieldname": "material",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Material",
+   "reqd": 1
+  },
+  {
+   "fieldname": "material_key",
+   "fieldtype": "Data",
+   "label": "Material Key",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "material_type",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Material Type / Grade"
+  },
+  {
+   "default": "Draft",
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Status",
+   "options": "Draft\nApproved\nRejected"
+  },
+  {
+   "fieldname": "summary",
+   "fieldtype": "Long Text",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "halal_points",
+   "fieldtype": "Long Text",
+   "label": "Halal Points"
+  },
+  {
+   "fieldname": "past_requests",
+   "fieldtype": "Small Text",
+   "label": "What was asked and from whom"
+  },
+  {
+   "fieldname": "source_queries",
+   "fieldtype": "Small Text",
+   "label": "Learned From Queries",
+   "read_only": 1
+  },
+  {
+   "fieldname": "generated_on",
+   "fieldtype": "Datetime",
+   "label": "Generated On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "approved_on",
+   "fieldtype": "Datetime",
+   "label": "Approved On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Admin Notes"
+  }
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-03 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sanha",
  "name": "Material Memory",
  "owner": "Administrator",
  "permissions": [
-  {"create": 1, "delete": 1, "read": 1, "report": 1, "role": "System Manager", "write": 1},
-  {"create": 1, "delete": 1, "read": 1, "report": 1, "role": "Admin", "write": 1},
-  {"read": 1, "role": "Evaluation"},
-  {"read": 1, "role": "SB User"}
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Admin",
+   "write": 1
+  },
+  {
+   "read": 1,
+   "role": "Evaluation"
+  },
+  {
+   "read": 1,
+   "role": "SB User"
+  }
  ],
  "sort_field": "modified",
  "sort_order": "DESC",
