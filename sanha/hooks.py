@@ -290,7 +290,7 @@ fixtures = [
 doc_events = {
     "Query": {
         "validate": "sanha.dup_register.validate_query",
-        "on_update": "sanha.api.review_cache.schedule_review"
+        "on_update": ["sanha.api.review_cache.schedule_review", "sanha.api.material_memory.on_query_update"]
     },
     "Comment": {
         "after_insert": "sanha.sanha.doctype.query.query.notify_system_managers_on_client_query_comment"

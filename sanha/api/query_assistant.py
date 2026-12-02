@@ -63,6 +63,7 @@ def _context(doc, message):
         "documents": [{"row": i + 1, "type": row.documents, "issue_date": str(row.issue_date or ""), "expiry_date": str(row.expiry_date or "")} for i, row in enumerate(doc.documents or [])],
         "saved_review": _saved_review(doc.name),
         "team_comments": team_comment_references(doc, []),
+        "material_memory": __import__("sanha.api.material_memory", fromlist=["memory_references"]).memory_references(doc),
         "sanha_policies": policy_references(),
         "knowledge_sources": _knowledge_context(" ".join([doc.raw_material or "", message or ""]), True),
         "e_numbers": _e_number_context(" ".join([doc.raw_material or "", message or ""])),
@@ -76,7 +77,7 @@ Refuse anything else politely in one sentence, including writing code, creating 
 Rules:
 - Use only the supplied context and the conversation. Name the source of each fact (document row, saved review, team comment, SANHA policy, knowledge source title, E-Number code, PubChem).
 - When you add general industrial or chemical knowledge that no supplied source confirms, start that part with "عام صنعتی علم:" and never present it as evidence about this supplier's product.
-- SANHA policies are binding rules; follow them. Team comments are internal expert input; consider them first.
+- SANHA policies are binding rules; follow them. Team comments and approved material memory are SANHA's own experience; consider them first.
 - A halal declaration is the manufacturer's own statement; a halal certificate is issued by a certification body. Never confuse them.
 - Never approve, reject or decide the Query; final decisions belong to SANHA staff and the Shariah Board.
 - Write common English words in Urdu spelling; keep scientific names, codes and company names as written.
@@ -109,7 +110,8 @@ def ask(query, message):
                    + [{"kind": "knowledge", "title": k.get("title"), "url": k.get("url")} for k in context["knowledge_sources"]]
                    + [{"kind": "e_number", "title": e.get("code")} for e in context["e_numbers"]]
                    + [{"kind": "pubchem", "title": s.get("title"), "url": s.get("url")} for p in context["public_chemistry"] for s in p["sources"]]
-                   + [{"kind": "team_comment", "title": t["title"]} for t in context["team_comments"]])
+                   + [{"kind": "team_comment", "title": t["title"]} for t in context["team_comments"]]
+                   + [{"kind": "material_memory", "title": m["title"]} for m in context["material_memory"]])
     saved = frappe.get_doc({"doctype": "Query Assistant Message", "query": doc.name, "user": user,
                             "question": text, "answer": answer, "refused": 1 if refused else 0,
                             "sources": json.dumps(sources, ensure_ascii=False, default=str)[:20000],

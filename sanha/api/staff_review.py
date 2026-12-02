@@ -294,7 +294,7 @@ def islamic_country_sentence(text_blob, product_text):
 def evidence_question(item):
     """A question needs a document or reference source, and a reason that is not just 'missing information'."""
     refs = item.get("sources") or []
-    if not any(ref.startswith(("D", "H", "C", "K", "P", "N", "M", "S", "T")) for ref in refs):
+    if not any(ref.startswith(("D", "H", "C", "K", "P", "N", "M", "S", "T", "Y")) for ref in refs):
         return False
     reason = str(item.get("reason") or "")
     if not reason:
@@ -457,6 +457,8 @@ def collect_review(doc, config, language="ur"):
     historical = [{"id": f"H{i + 1}", "kind": "historical_decision", "query": r["name"],
                    "text": json.dumps({key: r.get(key) for key in ("name", "raw_material", "manufacturer", "supplier", "workflow_state", "modified", "same_material", "same_manufacturer", "same_supplier", "match_basis")}, default=str, ensure_ascii=False)} for i, r in enumerate(similar[:10])]
     team = team_comment_references(doc, [h["query"] for h in historical])
+    from sanha.api.material_memory import memory_references
+    memory = memory_references(doc)
     declared = [{"id": item["id"], "kind": "document_metadata", "query": doc.name, "url": item.get("url"),
                  "title": item["type"], "scope": "Declared document type/extraction status only; NOT proof of unreadable content.",
                  "text": json.dumps({key: item.get(key) for key in ("type", "extraction_status", "warning", "issue_date", "expiry_date")}, default=str)} for item in documents]
@@ -466,7 +468,7 @@ def collect_review(doc, config, language="ur"):
                 for i, row in enumerate(_e_number_context(" ".join(str(doc.get(f) or "") for f in ("raw_material", "manufacturer", "supplier"))))]
     component_refs = component_references(components)
     policies = policy_references()
-    result["research_sources"] = [metadata] + historical + public + declared + knowledge + enumbers + component_refs + policies + team
+    result["research_sources"] = [metadata] + historical + public + declared + knowledge + enumbers + component_refs + policies + team + memory
     prompt_sources = []
     chars = 0
     for source in sources:
@@ -486,6 +488,7 @@ def collect_review(doc, config, language="ur"):
     instruction += """ S references are SANHA's own written policies. They are binding institutional rules: apply them, cite them, and never contradict them. When a policy says which documents are acceptable for a kind of material, follow it."""
     instruction += """ T references are comments by SANHA's own Evaluation and Shariah Board staff, on this Query (this_query true) and on earlier decided Queries for similar materials. Consider them first: build on their answers, say when you agree, and point out new evidence that changes them. They are internal expert input, not supplier evidence."""
     instruction += """ Material type and grade: identify the exact type or grade of the material (for example PET, PP, PVC or polyamide when the material is a polymer; the specific emulsifier, flavour carrier or E-number when the material is an additive). Monomers, additives, catalysts and processing aids differ by type, so give the general industrial and chemical knowledge for that exact type, starting with \"عام صنعتی علم:\", and ask for the type or grade when the documents do not state it."""
+    instruction += """ Y references are SANHA's approved material memory: what SANHA learned from its own earlier decisions and staff comments on the same material. Use them as the institution's experience, name the Queries they were learned from, and say when this Query differs. They are not evidence about this supplier's product."""
     instruction += """ Urdu writing rule: in every Urdu sentence, write common English words in Urdu spelling (for example: پیٹ بوتل، حلال سرٹیفکیٹ، ایم ایس ڈی ایس، ڈیٹا شیٹ، مینوفیکچرر، سپلائر). Keep in English only scientific names, chemical formulas, codes (RA-0786, E-numbers, document IDs such as D2:P1), and company names exactly as written in the documents."""
     instruction += """ N references are E-NUMBERS database entries (code, name, function, uses). Cite them when a raw material or ingredient matches an E-number, and explain its function. Never claim the product contains an E-number unless a supplied document shows it."""
     instruction += """ Every follow_up_questions item MUST include reason: a short Urdu sentence (<=250 characters) that states WHY the question is raised, and it MUST cite the evidence sources that support the concern. If no supplied source supports a concern, do not ask that question. Never raise a question on general suspicion alone."""
@@ -496,7 +499,7 @@ def collect_review(doc, config, language="ur"):
     instruction += """ Each K reference says whether it is about this material or a general reference; read general references (standards, critical-ingredient guides) for rules that apply to this material, and cite them when you use them."""
     instruction += """ K references are APPROVED or AUTHENTIC knowledge sources (badge shown). Cite them only for general guidance about the material; they never prove this product's composition, process or authenticity."""
     payload = {"client_profile": _client_profile(doc), "query": {field: doc.get(field) for field in ("name", "raw_material", "query_types", "supplier", "manufacturer", "manufacturer_contact")}, "documents": documents, "sources": prompt_sources,
-               "database_first_references": historical, "research_sources": [metadata] + public + declared + knowledge + enumbers + component_refs + policies + team, "document_checks": result["document_checks"],
+               "database_first_references": historical, "research_sources": [metadata] + public + declared + knowledge + enumbers + component_refs + policies + team + memory, "document_checks": result["document_checks"],
                "document_observations": result["document_observations"], "clauses": clauses}
     try:
         reply = _call_llm(config.as_dict(), [{"role": "system", "content": instruction}, {"role": "user", "content": json.dumps(payload, default=str, ensure_ascii=False)}], purpose="review", reference=doc.name)
