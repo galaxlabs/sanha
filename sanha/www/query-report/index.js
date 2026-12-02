@@ -279,7 +279,7 @@ frappe.ready(function () {
                 <p style="margin: 3px 0; font-size: 12px; color: #475569;">Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan</p>
                 <p style="margin: 3px 0; font-size: 12px; color: #475569;">Tel: +92 21 35295263 &nbsp;|&nbsp; Email: evaluation@sanha.org.pk</p>
                 <hr>
-                <span style="font-size: 12px; color: #94a3b8;">&copy; 2023 SANHA. All rights reserved.</span>
+                <span style="font-size: 12px; color: #94a3b8;">&copy; ${new Date().getFullYear()} SANHA. All rights reserved.</span>
             </div>
             </body>
             </html>

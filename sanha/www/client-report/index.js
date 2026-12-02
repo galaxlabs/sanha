@@ -331,7 +331,7 @@ frappe.ready(function () {
             <p>Tel: +92 21 35295263 &nbsp;|&nbsp; Email: evaluation@sanha.org.pk</p>
         </div>
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0;">
-        <span style="font-size: 12px; color: #94a3b8;">&copy; 2023 SANHA. All rights reserved.</span>
+        <span style="font-size: 12px; color: #94a3b8;">&copy; ${new Date().getFullYear()} SANHA. All rights reserved.</span>
     </div>
     </body></html>`);
 
