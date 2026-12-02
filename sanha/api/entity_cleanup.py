@@ -7,7 +7,7 @@ from collections import defaultdict, deque
 import frappe
 from frappe.utils import cint, today
 
-from sanha.api.decision_support import company_key, real_company, text_key
+from sanha.api.decision_support import company_key, company_words, real_company, text_key
 from sanha.api.public_references import resolve_company, registry_candidates
 
 DAILY_LIMIT = 10
@@ -124,6 +124,13 @@ def proposal(row):
         if not real_company(original):
             reasons[field] = "placeholder_or_unknown; no name invented"
             continue
+        human = human_alias(original)
+        if human:
+            evidence[field] = human
+            reasons[field] = "human_choice by " + human.get("chosen_by", "admin")
+            if original != human["canonical_name"]:
+                changes[field] = human["canonical_name"]
+            continue
         resolved, reason = resolve_company(original, row.get(field + "_contact", ""), text, role=field)
         reasons[field] = reason
         if not resolved:
@@ -193,7 +200,7 @@ def apply_proposal(row, result, log):
                     "data": json.dumps({"changed": changed, "added": [], "removed": [], "row_changed": [],
                                         "entity_correction": log.name})}).insert(ignore_permissions=True)
     for field in changes:
-        if real_company(row[field]):
+        if real_company(row[field]) and result["evidence"][field].get("kind") != "human_choice":
             _remember_alias(row[field], result["evidence"][field], row["raw_material"])
     frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": "Query", "reference_name": row["name"],
                     "content": "Evidence-based company-field correction or explicit same-as rule; workflow and documents unchanged. Audit: " + frappe.utils.escape_html(log.name)}).insert(ignore_permissions=True)
@@ -262,3 +269,129 @@ def set_enabled(enabled=0):
     doc.enabled = 1 if cint(enabled) else 0
     doc.save(ignore_permissions=True)
     return status()
+
+
+# ---------------------------------------------------------------------------
+# Human choice: an administrator picks the correct spelling among similar names.
+# ---------------------------------------------------------------------------
+LEGAL_WORDS = {"private", "limited", "company", "incorporated", "pvt", "ltd", "co", "inc", "llc", "the", "and", "industries", "industry", "plc", "gmbh", "sa", "bv", "corp", "corporation", "group"}
+
+
+def _base_key(value):
+    """Name without legal words: 'ABC Chemicals (Pvt.) Ltd' and 'abc chemicals' share a base."""
+    words = [w for w in company_words(value) if w not in LEGAL_WORDS]
+    return "".join(words) or company_key(value)
+
+
+def human_alias(name):
+    """The administrator's chosen spelling for this name, if any."""
+    row = frappe.db.get_value("Entity Name Alias", {"normalized_name": company_key(name), "verified": 1, "identity_key": ["like", "HUMAN:%"]},
+                              ["canonical_name", "identity_key", "source_url", "evidence_json"], as_dict=True, order_by="modified desc")
+    if not row:
+        return None
+    try:
+        extra = json.loads(row.evidence_json or "{}")
+    except ValueError:
+        extra = {}
+    return {"canonical_name": row.canonical_name, "identity_key": row.identity_key, "source_url": row.source_url,
+            "kind": "human_choice", "chosen_by": extra.get("chosen_by", "")}
+
+
+@frappe.whitelist()
+def name_groups(field="manufacturer", search=None, limit=150):
+    """Groups of similar manufacturer or supplier names, with how many Queries use each spelling."""
+    require_admin()
+    if field not in ENTITY_FIELDS:
+        frappe.throw("Unknown field.")
+    import difflib
+    counts = frappe.db.sql(f"SELECT `{field}` AS name, COUNT(*) AS total FROM `tabQuery` WHERE docstatus < 2 AND IFNULL(`{field}`, '') != '' GROUP BY `{field}`", as_dict=True)
+    names = [row for row in counts if real_company(row.name)]
+    groups = {}
+    for row in names:
+        groups.setdefault(_base_key(row.name), []).append({"name": row.name, "count": cint(row.total)})
+    # Join near-identical bases (one or two letters apart), compared only within the same first letters.
+    keys = sorted(groups)
+    parent = {key: key for key in keys}
+
+    def root(key):
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+    blocks = {}
+    for key in keys:
+        blocks.setdefault(key[:3], []).append(key)
+    for block in blocks.values():
+        for i, first in enumerate(block):
+            for second in block[i + 1:]:
+                if len(first) >= 5 and difflib.SequenceMatcher(None, first, second).ratio() >= 0.9:
+                    parent[root(second)] = root(first)
+    merged = {}
+    for key in keys:
+        merged.setdefault(root(key), []).extend(groups[key])
+    needle = text_key(search or "")
+    output = []
+    for key, variants in merged.items():
+        if len(variants) < 2:
+            continue
+        if needle and not any(needle in text_key(v["name"]) for v in variants):
+            continue
+        variants.sort(key=lambda v: -v["count"])
+        chosen = {human_alias(v["name"])["canonical_name"] for v in variants if human_alias(v["name"])}
+        output.append({"key": key, "variants": variants, "total": sum(v["count"] for v in variants),
+                       "suggested": variants[0]["name"], "chosen": sorted(chosen)})
+    output.sort(key=lambda g: (bool(g["chosen"]), -g["total"]))
+    return {"field": field, "groups": output[: min(cint(limit) or 150, 500)], "group_count": len(output)}
+
+
+@frappe.whitelist(methods=["POST"])
+def choose_name(field, canonical, variants, apply_existing=1, note=None):
+    """Record that these spellings mean `canonical`. Optionally rewrite existing Queries (company field only, audited)."""
+    require_admin()
+    if field not in ENTITY_FIELDS:
+        frappe.throw("Unknown field.")
+    variants = json.loads(variants) if isinstance(variants, str) else list(variants or [])
+    canonical = re.sub(r"\s+", " ", str(canonical or "")).strip()
+    if not real_company(canonical) or len(canonical) > 140:
+        frappe.throw("Choose a real company name.")
+    variants = [v for v in dict.fromkeys(str(v).strip() for v in variants) if v and real_company(v)]
+    if not variants:
+        frappe.throw("Select at least one name.")
+    user = frappe.session.user
+    identity = "HUMAN:" + company_key(canonical)
+    evidence = json.dumps({"chosen_by": user, "chosen_on": str(frappe.utils.now()), "field": field, "note": (note or "")[:500]}, ensure_ascii=False)
+    for name in variants + [canonical]:
+        normalized = company_key(name)
+        for old in frappe.get_all("Entity Name Alias", filters={"normalized_name": normalized, "identity_key": ["like", "HUMAN:%"]}, pluck="name"):
+            frappe.delete_doc("Entity Name Alias", old, ignore_permissions=True, force=True)
+        frappe.get_doc({"doctype": "Entity Name Alias", "original_name": name, "normalized_name": normalized, "canonical_name": canonical,
+                        "identity_key": identity, "material_context": "", "source_url": "/app/user/" + user,
+                        "evidence_json": evidence, "verified": 1}).insert(ignore_permissions=True)
+    changed = 0
+    if cint(apply_existing):
+        targets = [v for v in variants if v != canonical]
+        rows = frappe.get_all("Query", filters={field: ["in", targets], "docstatus": ["<", 2]}, fields=["name", field], limit_page_length=0) if targets else []
+        for row in rows:
+            frappe.db.set_value("Query", row.name, field, canonical, update_modified=False)
+            frappe.get_doc({"doctype": "Version", "ref_doctype": "Query", "docname": row.name,
+                            "data": json.dumps({"changed": [[field, row.get(field), canonical]], "added": [], "removed": [], "row_changed": [],
+                                                "human_name_choice": user})}).insert(ignore_permissions=True)
+            frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": "Query", "reference_name": row.name,
+                            "content": frappe.utils.escape_html(f"{field.title()} name standardised by {user}: \"{row.get(field)}\" → \"{canonical}\". Workflow and documents unchanged.")}).insert(ignore_permissions=True)
+            changed += 1
+    frappe.db.commit()
+    return {"canonical": canonical, "aliases": len(variants), "queries_updated": changed}
+
+
+@frappe.whitelist(methods=["POST"])
+def clear_choice(names):
+    """Undo the administrator's choice for these spellings (Queries already updated keep the chosen name)."""
+    require_admin()
+    names = json.loads(names) if isinstance(names, str) else list(names or [])
+    removed = 0
+    for name in names:
+        for old in frappe.get_all("Entity Name Alias", filters={"normalized_name": company_key(name), "identity_key": ["like", "HUMAN:%"]}, pluck="name"):
+            frappe.delete_doc("Entity Name Alias", old, ignore_permissions=True, force=True)
+            removed += 1
+    frappe.db.commit()
+    return {"removed": removed}
