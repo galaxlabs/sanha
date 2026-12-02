@@ -20,28 +20,32 @@
   "enable_file_upload",
   "enable_query_lookup",
   "section_break_offj",
-   "system_prompt",
-   "review_clauses",
-   "review_terms",
-   "auto_staff_review"
+  "system_prompt",
+  "review_clauses",
+  "review_terms",
+  "auto_staff_review",
+  "web_search_section",
+  "web_search_enabled",
+  "tavily_api_key",
+  "web_search_daily_limit"
  ],
-  "fields": [
-   {
-    "fieldname": "auto_staff_review",
-    "fieldtype": "Check",
-    "label": "Automatic Staff Query Summary",
-    "default": "1"
-   },
-   {
-    "fieldname": "review_clauses",
-    "fieldtype": "Long Text",
-    "label": "Staff Review Clauses (one clause per line)"
-   },
-   {
-    "fieldname": "review_terms",
-    "fieldtype": "Long Text",
-    "label": "Review Alert Terms (one term per line)"
-   },
+ "fields": [
+  {
+   "fieldname": "auto_staff_review",
+   "fieldtype": "Check",
+   "label": "Automatic Staff Query Summary",
+   "default": "1"
+  },
+  {
+   "fieldname": "review_clauses",
+   "fieldtype": "Long Text",
+   "label": "Staff Review Clauses (one clause per line)"
+  },
+  {
+   "fieldname": "review_terms",
+   "fieldtype": "Long Text",
+   "label": "Review Alert Terms (one term per line)"
+  },
   {
    "fieldname": "agent_name",
    "fieldtype": "Data",
@@ -116,17 +120,39 @@
    "label": "Provider ",
    "options": "Open AI\nClaude"
   },
-   {
-    "fieldname": "model",
-    "fieldtype": "Select",
-    "label": "Model",
-    "options": "GPT-4o\nGPT-4o Mini\nGPT-3.5 Turbo\nClaude 3 Haiku\nClaude 3 Sonnet"
-   }
+  {
+   "fieldname": "model",
+   "fieldtype": "Select",
+   "label": "Model",
+   "options": "GPT-4o\nGPT-4o Mini\nGPT-3.5 Turbo\nClaude 3 Haiku\nClaude 3 Sonnet"
+  },
+  {
+   "fieldname": "web_search_section",
+   "fieldtype": "Section Break",
+   "label": "Internet Search (Tavily)"
+  },
+  {
+   "default": "0",
+   "fieldname": "web_search_enabled",
+   "fieldtype": "Check",
+   "label": "Enable internet search for the Query assistant"
+  },
+  {
+   "fieldname": "tavily_api_key",
+   "fieldtype": "Password",
+   "label": "Tavily API Key"
+  },
+  {
+   "default": "50",
+   "fieldname": "web_search_daily_limit",
+   "fieldtype": "Int",
+   "label": "Searches per day"
+  }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-07-16 20:55:59.139696",
+ "modified": "2026-12-02 19:22:27.141453",
  "modified_by": "Administrator",
  "module": "Sanha",
  "name": "AI Agent Config",

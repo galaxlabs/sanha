@@ -328,7 +328,7 @@ frappe.ready(function () {
         <div class="org-address">
             <p class="org-name">Sanha Halal Associates Pakistan (Pvt.) Ltd.</p>
             <p>Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan</p>
-            <p>Tel: +92 21 35295263 &nbsp;|&nbsp; Email: evaluation@sanha.org.pk</p>
+            <p>Tel: +92 21 35295263 &nbsp;|&nbsp; Email: karachi@sanha.org.pk</p>
         </div>
         <hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0;">
         <span style="font-size: 12px; color: #94a3b8;">&copy; ${new Date().getFullYear()} SANHA. All rights reserved.</span>

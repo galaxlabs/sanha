@@ -778,5 +778,5 @@ $('<p>').html('<strong>Disclaimer:</strong>This Halal Evaluation Report is issue
 $('<hr>').appendTo(footer_section);
 
 // Add company address
-$('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+$('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 };

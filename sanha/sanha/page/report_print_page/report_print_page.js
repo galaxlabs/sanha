@@ -799,7 +799,7 @@ $('<p>').html('<strong>Disclaimer:</strong>This Halal Evaluation Report is issue
 $('<hr>').appendTo(footer_section);
 
 // Add company address
-$('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+$('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 };
 
 // frappe.pages['report-print-page'].on_page_load = function(wrapper) {
@@ -1442,7 +1442,7 @@ $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 
 //     $('<hr>').appendTo(footer_section);
 
 //     // Add company address
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 // };
 //     // Footer section
 
@@ -1905,7 +1905,7 @@ $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 
 //     $('<hr>').appendTo(footer_section);
 
 //     // Add company address
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 // };
 
 
@@ -2294,7 +2294,7 @@ $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 
 //     $('<hr>').appendTo(footer_section);
 
 //     // Add company address
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 // };
 // ##################
 // frappe.pages['report-print-page'].on_page_load = function(wrapper) {
@@ -2676,7 +2676,7 @@ $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 
 //     $('<hr>').appendTo(footer_section);
 //     $('<p>').html('<strong>Disclaimer:</strong>This Halal Evaluation Report is issued based on the information and documentation provided at the time of evaluation. It is valid only for the specified batch/lot and for the specific materials/products mentioned. Any misuse, alteration, or use of this report beyond its intended purpose is strictly prohibited. SANHA Halal Pakistan reserves the right to revoke this evaluation in case of any non-compliance or deviation from the Halal standards.').appendTo(footer_section);
 //     $('<hr>').appendTo(footer_section);
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 // };
 // ##################### some missing 
 // frappe.pages['report-print-page'].on_page_load = function(wrapper) {
@@ -3035,7 +3035,7 @@ $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 
 //     $('<hr>').appendTo(footer_section);
 //     $('<p>').html('<strong>Disclaimer:</strong>This Halal Evaluation Report is issued based on the information and documentation provided at the time of evaluation. It is valid only for the specified batch/lot and for the specific materials/products mentioned. Any misuse, alteration, or use of this report beyond its intended purpose is strictly prohibited. SANHA Halal Pakistan reserves the right to revoke this evaluation in case of any non-compliance or deviation from the Halal standards.').appendTo(footer_section);
 //     $('<hr>').appendTo(footer_section);
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 // };
 // #########################
 // frappe.pages['report-print-page'].on_page_load = function(wrapper) {
@@ -3390,7 +3390,7 @@ $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 
 //     $('<hr>').appendTo(footer_section);
 //     $('<p>').html('<strong>Disclaimer:</strong>This Halal Evaluation Report is issued based on the information and documentation provided at the time of evaluation. It is valid only for the specified batch/lot and for the specific materials/products mentioned. Any misuse, alteration, or use of this report beyond its intended purpose is strictly prohibited. SANHA Halal Pakistan reserves the right to revoke this evaluation in case of any non-compliance or deviation from the Halal standards.').appendTo(footer_section);
 //     $('<hr>').appendTo(footer_section);
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 // };
 
 // #################
@@ -3745,6 +3745,6 @@ $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 
 //     $('<hr>').appendTo(footer_section);
 //     $('<p>').html('<strong>Disclaimer:</strong>This Halal Evaluation Report is issued based on the information and documentation provided at the time of evaluation. It is valid only for the specified batch/lot and for the specific materials/products mentioned. Any misuse, alteration, or use of this report beyond its intended purpose is strictly prohibited. SANHA Halal Pakistan reserves the right to revoke this evaluation in case of any non-compliance or deviation from the Halal standards.').appendTo(footer_section);
 //     $('<hr>').appendTo(footer_section);
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>evaluation@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5  <strong> Email: </strong>karachi@sanha.org.pk - <strong>Ph: +92 21 35295263</strong>').appendTo(footer_section);
 // };
 // ###########

@@ -130,7 +130,7 @@ frappe.pages['print-page-'].on_page_load = function(wrapper) {
 
     $('<hr>').appendTo(footer_section);
 
-    $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5<br>Email: evaluation@sanha.org.pk - Ph: +92 21 35295263').appendTo(footer_section);
+    $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5<br>Email: karachi@sanha.org.pk - Ph: +92 21 35295263').appendTo(footer_section);
 
     $('<hr>').appendTo(footer_section);
 };
@@ -441,7 +441,7 @@ frappe.pages['print-page-'].on_page_load = function(wrapper) {
     
     
 //     // Add company address
-//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5<br>Email: evaluation@sanha.org.pk - Ph: +92 21 35295263').appendTo(footer_section);
+//     $('<p>').html('<strong>Sanha Halal Associates Pakistan PVT. LTD.</strong> Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama D.H.A. phase 5<br>Email: karachi@sanha.org.pk - Ph: +92 21 35295263').appendTo(footer_section);
     
 //     // Add footer with page number
 // };

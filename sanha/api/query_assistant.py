@@ -79,6 +79,7 @@ Rules:
 - When you add general industrial or chemical knowledge that no supplied source confirms, start that part with "عام صنعتی علم:" and never present it as evidence about this supplier's product.
 - SANHA policies are binding rules; follow them. Team comments and approved material memory are SANHA's own experience; consider them first.
 - A halal declaration is the manufacturer's own statement; a halal certificate is issued by a certification body. Never confuse them.
+- web_results (W1, W2...) are public web pages found by an internet search the staff member asked for. Cite each one you use with its title and full URL, say that it is unverified public information, and never treat it as evidence about this supplier's product. If web_search_status is not "retrieved", say in one line that the internet search gave no usable result.
 - Never approve, reject or decide the Query; final decisions belong to SANHA staff and the Shariah Board.
 - Write common English words in Urdu spelling; keep scientific names, codes and company names as written.
 Context:
@@ -86,7 +87,7 @@ Context:
 
 
 @frappe.whitelist(methods=["POST"])
-def ask(query, message):
+def ask(query, message, web=0):
     """One question from staff about this Query. The answer and its context summary are saved."""
     user = _require_assistant_user()
     text = (message or "").strip() if isinstance(message, str) else ""
@@ -99,6 +100,11 @@ def ask(query, message):
     else:
         from sanha.api.chat import _call_llm
         context = _context(doc, text)
+        web_status = None
+        if frappe.utils.cint(web):
+            from sanha.api.web_search import search_for_query
+            context["web_results"], web_status = search_for_query(doc, text)
+            context["web_search_status"] = web_status
         messages = [{"role": "system", "content": INSTRUCTION + json.dumps(context, ensure_ascii=False, default=str)[:60000]}]
         messages += _history(doc.name)
         messages.append({"role": "user", "content": text})
@@ -111,12 +117,22 @@ def ask(query, message):
                    + [{"kind": "e_number", "title": e.get("code")} for e in context["e_numbers"]]
                    + [{"kind": "pubchem", "title": s.get("title"), "url": s.get("url")} for p in context["public_chemistry"] for s in p["sources"]]
                    + [{"kind": "team_comment", "title": t["title"]} for t in context["team_comments"]]
-                   + [{"kind": "material_memory", "title": m["title"]} for m in context["material_memory"]])
+                   + [{"kind": "material_memory", "title": m["title"]} for m in context["material_memory"]]
+                   + [{"kind": "web", "title": w["title"], "url": w["url"]} for w in context.get("web_results", [])])
     saved = frappe.get_doc({"doctype": "Query Assistant Message", "query": doc.name, "user": user,
                             "question": text, "answer": answer, "refused": 1 if refused else 0,
                             "sources": json.dumps(sources, ensure_ascii=False, default=str)[:20000],
                             "provider": json.dumps(provider, default=str)[:500] if provider else ""}).insert(ignore_permissions=True)
-    return {"name": saved.name, "answer": answer, "refused": refused, "sources": sources, "created": str(saved.creation)}
+    return {"name": saved.name, "answer": answer, "refused": refused, "sources": sources, "created": str(saved.creation),
+            "web_search_status": locals().get("web_status")}
+
+
+@frappe.whitelist()
+def web_search_available():
+    """Whether the internet search option can be offered in the assistant."""
+    _require_assistant_user()
+    from sanha.api.web_search import available
+    return {"available": available()}
 
 
 @frappe.whitelist()

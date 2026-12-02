@@ -838,7 +838,7 @@ function buildPrintWindow(rows, client, clientCode, sortedDates) {
     win.document.write('<div class="org-address">');
     win.document.write('<p class="org-name">Sanha Halal Associates Pakistan (Pvt.) Ltd.</p>');
     win.document.write('<p>Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan</p>');
-    win.document.write('<p>Tel: +92 21 35295263 &nbsp;|&nbsp; Email: evaluation@sanha.org.pk</p>');
+    win.document.write('<p>Tel: +92 21 35295263 &nbsp;|&nbsp; Email: karachi@sanha.org.pk</p>');
     win.document.write('</div>');
     win.document.write('<hr style="border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0;"><span style="font-size: 12px; color: #94a3b8;">&copy; 2023 SANHA. All rights reserved.</span>');
     win.document.write('</div>');
@@ -864,7 +864,7 @@ $('<p>').html('<strong>Disclaimer:</strong> This Halal Evaluation Report is issu
 $('<hr>').appendTo(footer_section);
 
 // Add company address
-$('<p>').html('<strong>Sanha Halal Associates Pakistan (Pvt.) Ltd.</strong><br>Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan<br>Tel: +92 21 35295263 | Email: evaluation@sanha.org.pk').appendTo(footer_section);
+$('<p>').html('<strong>Sanha Halal Associates Pakistan (Pvt.) Ltd.</strong><br>Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan<br>Tel: +92 21 35295263 | Email: karachi@sanha.org.pk').appendTo(footer_section);
 
 $('<hr>').appendTo(footer_section);
 };
