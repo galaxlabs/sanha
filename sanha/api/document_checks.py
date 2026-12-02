@@ -22,6 +22,31 @@ KNOWN_HALAL_BODIES = (
     "Halal Certification Services", "Halal Food Council", "Islamic Food and Nutrition Council",
 )
 MAX_COMPONENTS = 6
+CERTIFICATE_SIGNS = re.compile(r"certificate\s*(?:no\.?|number|#)|certification\s+(?:body|authority)|halal\s+certificate\s+(?:no|number)", re.IGNORECASE)
+DECLARATION_SIGNS = re.compile(r"\bwe\s+(?:hereby\s+)?(?:declare|confirm|certify)\b|\bdeclaration\b|to\s+whom\s+it\s+may\s+concern", re.IGNORECASE)
+
+
+def document_kind(doc_type):
+    """certificate, declaration or questionnaire, from the declared document type."""
+    lowered = (doc_type or "").lower()
+    if "questionnaire" in lowered:
+        return "questionnaire"
+    if "declaration" in lowered:
+        return "declaration"
+    if "halal" in lowered and "certificate" in lowered:
+        return "certificate"
+    return None
+
+
+def looks_like_certificate(text):
+    """A certification body's name or a certificate number appears in the text."""
+    if CERTIFICATE_SIGNS.search(text or ""):
+        return True
+    return any(re.search(r"(?<![A-Za-z])" + re.escape(name) + r"(?![A-Za-z])", text or "", re.IGNORECASE) for name in KNOWN_HALAL_BODIES)
+
+
+def looks_like_declaration(text):
+    return bool(DECLARATION_SIGNS.search(text or ""))
 
 
 def valid_cas(cas):
@@ -87,7 +112,8 @@ def run_checks(documents, sources):
                 component["document"] = item["id"]
                 component["sources"] = pages
             components.extend(listed)
-        if "halal" in doc_type.lower():
+        kind = document_kind(doc_type)
+        if kind == "certificate":
             expiry = item.get("expiry_date")
             if expiry:
                 if getdate(expiry) < today:
@@ -105,6 +131,23 @@ def run_checks(documents, sources):
                     else "سرٹیفکیٹ کے متن سے جاری کرنے والا ادارہ پہچانا نہیں جا سکا۔"
                 checks.append({"document": item["id"], "check": "halal_certificate_issuer", "status": "ok" if bodies else "warning",
                                "sources": pages, "message": message})
+    for item in documents:
+        kind = document_kind(str(item.get("type") or ""))
+        text = _document_text(item, sources)
+        pages = _page_ids(item, sources)
+        if kind == "declaration":
+            dated = f" تاریخ: {item.get('issue_date')}۔" if item.get("issue_date") else ""
+            checks.append({"document": item["id"], "check": "halal_declaration", "status": "info", "sources": pages,
+                           "message": "یہ مینوفیکچرر یا سپلائر کا اپنا اعلان (ڈیکلریشن) ہے، کسی حلال ادارے کا جاری کردہ سرٹیفکیٹ نہیں۔" + dated})
+            if text and looks_like_certificate(text):
+                checks.append({"document": item["id"], "check": "declaration_reads_like_certificate", "status": "warning", "sources": pages,
+                               "message": "یہ دستاویز ڈیکلریشن کے طور پر لگی ہے، لیکن متن میں سرٹیفکیشن ادارہ یا سرٹیفکیٹ نمبر ملا۔ اسے سرٹیفکیٹ کے طور پر جانچیں۔"})
+        elif kind == "certificate" and text and looks_like_declaration(text) and not looks_like_certificate(text):
+            checks.append({"document": item["id"], "check": "certificate_reads_like_declaration", "status": "warning", "sources": pages,
+                           "message": "یہ دستاویز حلال سرٹیفکیٹ کے طور پر لگی ہے، لیکن متن ڈیکلریشن جیسا ہے: کسی حلال ادارے کا نام یا سرٹیفکیٹ نمبر نہیں ملا۔ اصل سرٹیفکیٹ طلب کریں۔"})
+        elif kind == "questionnaire":
+            checks.append({"document": item["id"], "check": "halal_questionnaire", "status": "info", "sources": pages,
+                           "message": "یہ حلال سوالنامہ ہے؛ یہ نہ سرٹیفکیٹ ہے نہ ڈیکلریشن۔"})
     unique, seen = [], set()
     for component in components:
         if component["cas"] not in seen:

@@ -4,9 +4,9 @@ from sanha.sanha.doctype.knowledge_source.knowledge_source import _can_set_badge
 
 FIELDS = ["name", "title", "source_type", "publisher", "language", "url", "file", "content_scope", "topics", "e_numbers",
           "trust_level", "status", "badge", "badge_set_by", "badge_set_on", "valid_from", "valid_till", "version",
-          "last_checked_on", "notes", "modified"]
+          "last_checked_on", "notes", "policy_text", "modified"]
 EDITABLE = ["title", "source_type", "publisher", "language", "url", "file", "content_scope", "topics", "e_numbers",
-            "trust_level", "status", "badge", "valid_from", "valid_till", "version", "last_checked_on", "notes"]
+            "trust_level", "status", "badge", "valid_from", "valid_till", "version", "last_checked_on", "notes", "policy_text"]
 
 
 def _require_admin():

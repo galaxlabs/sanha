@@ -294,7 +294,7 @@ def islamic_country_sentence(text_blob, product_text):
 def evidence_question(item):
     """A question needs a document or reference source, and a reason that is not just 'missing information'."""
     refs = item.get("sources") or []
-    if not any(ref.startswith(("D", "H", "C", "K", "P", "N", "M")) for ref in refs):
+    if not any(ref.startswith(("D", "H", "C", "K", "P", "N", "M", "S")) for ref in refs):
         return False
     reason = str(item.get("reason") or "")
     if not reason:
@@ -337,6 +337,24 @@ def _knowledge_text(row):
     return summary or json.dumps({"title": row.title, "badge": row.badge, "trust_level": row.trust_level, "content_scope": row.content_scope, "topics": row.topics}, ensure_ascii=False)
 
 
+def policy_references(limit=8):
+    """SANHA's own written policies (Active, badged, in date). Given to the AI on every review as binding rules."""
+    from sanha.sanha.doctype.knowledge_source.knowledge_source import usable_for_ai
+    rows = frappe.get_all("Knowledge Source", filters={"status": "Active", "badge": ["in", ["Approved", "Authentic"]], "source_type": "SANHA Policy"},
+                          fields=["name", "title", "policy_text", "content_scope", "badge", "status", "valid_from", "valid_till", "modified"],
+                          order_by="modified desc", limit_page_length=50)
+    output = []
+    for row in rows:
+        if not usable_for_ai(frappe._dict(row)) or not (row.policy_text or row.content_scope):
+            continue
+        output.append({"id": f"S{len(output) + 1}", "kind": "sanha_policy", "title": row.title, "badge": row.badge,
+                       "text": str(row.policy_text or row.content_scope)[:3000],
+                       "scope": "SANHA's own written policy: a binding institutional rule."})
+        if len(output) >= limit:
+            break
+    return output
+
+
 def knowledge_references(doc, limit=5):
     """Approved or Authentic, Active, in-date Knowledge Sources related to this raw material.
     They are general guidance only, never proof of this product's composition."""
@@ -347,7 +365,7 @@ def knowledge_references(doc, limit=5):
     words = [w for w in re.split(r"\W+", material) if len(w) >= 3]
     rows = frappe.get_all(
         "Knowledge Source",
-        filters={"status": "Active", "badge": ["in", ["Approved", "Authentic"]]},
+        filters={"status": "Active", "badge": ["in", ["Approved", "Authentic"]], "source_type": ["!=", "SANHA Policy"]},
         fields=["name", "title", "url", "trust_level", "badge", "status", "last_checked_on", "e_numbers", "topics", "content_scope", "valid_from", "valid_till"],
         limit_page_length=500,
     )
@@ -408,7 +426,8 @@ def collect_review(doc, config, language="ur"):
                  "text": json.dumps({key: row.get(key) for key in ("code", "name1", "function", "uses")}, default=str, ensure_ascii=False)}
                 for i, row in enumerate(_e_number_context(" ".join(str(doc.get(f) or "") for f in ("raw_material", "manufacturer", "supplier"))))]
     component_refs = component_references(components)
-    result["research_sources"] = [metadata] + historical + public + declared + knowledge + enumbers + component_refs
+    policies = policy_references()
+    result["research_sources"] = [metadata] + historical + public + declared + knowledge + enumbers + component_refs + policies
     prompt_sources = []
     chars = 0
     for source in sources:
@@ -424,6 +443,8 @@ def collect_review(doc, config, language="ur"):
     instruction += """ Write department_notes for each reader's role. Evaluation: scientific detail (composition, chemistry, processing steps, processing aids, E-numbers, cross-contamination risks). SBM (Shariah Board): the Islamic perspective on sources and processes (animal or alcohol origin, transformation, contact with impure substances), written as points for the Board to judge, never as a fatwa or final ruling; cite approved K sources where available, otherwise start with \"عام علم:\". CM (Certificate Manager): certifying body, certificate validity and expiry, scope, and whether the material fits the client_profile standards and scope."""
     instruction += """ client_profile lists the Client's declared standards, scope and category. Use it for the CM note and scope questions only; never invent standards that are not listed."""
     instruction += """ document_checks are findings made by code (for example an MSDS without a composition section, or an expired halal certificate). Treat them as established facts and base questions on them. M references are public PubChem identities of components listed in the supplied documents, each with its CAS number, percentage and any matching E-Number; cite them for what a component is and where it can come from, never as proof of this supplier's grade or source."""
+    instruction += """ Halal certificate versus halal declaration: a Halal Certificate is issued by an independent halal certification body after an audit and carries the body's name, a certificate number, the scope and the validity. A Halal Declaration is the manufacturer's or supplier's own statement; it is not third-party verified, even when it says \"we certify\". A Halal Questionnaire is neither. Use document_checks to know which one each document is. Never call a declaration a certificate and never treat a declaration as evidence equal to a certificate. When only a declaration exists, you may ask whether a certificate from a recognised body is available, unless an S policy says a declaration is enough for this kind of material."""
+    instruction += """ S references are SANHA's own written policies. They are binding institutional rules: apply them, cite them, and never contradict them. When a policy says which documents are acceptable for a kind of material, follow it."""
     instruction += """ Urdu writing rule: in every Urdu sentence, write common English words in Urdu spelling (for example: پیٹ بوتل، حلال سرٹیفکیٹ، ایم ایس ڈی ایس، ڈیٹا شیٹ، مینوفیکچرر، سپلائر). Keep in English only scientific names, chemical formulas, codes (RA-0786, E-numbers, document IDs such as D2:P1), and company names exactly as written in the documents."""
     instruction += """ N references are E-NUMBERS database entries (code, name, function, uses). Cite them when a raw material or ingredient matches an E-number, and explain its function. Never claim the product contains an E-number unless a supplied document shows it."""
     instruction += """ Every follow_up_questions item MUST include reason: a short Urdu sentence (<=250 characters) that states WHY the question is raised, and it MUST cite the evidence sources that support the concern. If no supplied source supports a concern, do not ask that question. Never raise a question on general suspicion alone."""
@@ -433,7 +454,7 @@ def collect_review(doc, config, language="ur"):
     instruction += """ Source locators D:P are PDF/text pages, D:T are Word logical text sections, and D:IMG are Word embedded images. Bare D IDs cite declared document metadata/extraction status ONLY, never the unreadable content. Use Q0 for general material advice. Return ALL five assessment sections and at least three actionable questions even when evidence is absent; explicitly mark unknowns instead of omitting required sections."""
     instruction += """ K references are APPROVED or AUTHENTIC knowledge sources (badge shown). Cite them only for general guidance about the material; they never prove this product's composition, process or authenticity."""
     payload = {"client_profile": _client_profile(doc), "query": {field: doc.get(field) for field in ("name", "raw_material", "query_types", "supplier", "manufacturer", "manufacturer_contact")}, "documents": documents, "sources": prompt_sources,
-               "database_first_references": historical, "research_sources": [metadata] + public + declared + knowledge + enumbers + component_refs, "document_checks": result["document_checks"],
+               "database_first_references": historical, "research_sources": [metadata] + public + declared + knowledge + enumbers + component_refs + policies, "document_checks": result["document_checks"],
                "document_observations": result["document_observations"], "clauses": clauses}
     try:
         reply = _call_llm(config.as_dict(), [{"role": "system", "content": instruction}, {"role": "user", "content": json.dumps(payload, default=str, ensure_ascii=False)}], purpose="review", reference=doc.name)
