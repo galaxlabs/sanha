@@ -1,0 +1,117 @@
+{
+ "actions": [],
+ "creation": "2026-12-03 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "enabled",
+  "inactive_days",
+  "send_day",
+  "include_never",
+  "exclude_expired",
+  "column_break_1",
+  "reply_to",
+  "portal_link",
+  "max_per_run",
+  "last_run",
+  "last_run_count"
+ ],
+ "fields": [
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Send the monthly email",
+   "default": "0",
+   "description": "Off until an administrator turns it on."
+  },
+  {
+   "fieldname": "inactive_days",
+   "fieldtype": "Int",
+   "label": "Inactive after (days)",
+   "default": "30"
+  },
+  {
+   "fieldname": "send_day",
+   "fieldtype": "Int",
+   "label": "Day of month to send (1-28)",
+   "default": "1"
+  },
+  {
+   "fieldname": "include_never",
+   "fieldtype": "Check",
+   "label": "Include clients who never submitted a Query",
+   "default": "0"
+  },
+  {
+   "fieldname": "exclude_expired",
+   "fieldtype": "Check",
+   "label": "Skip clients whose status is Expired",
+   "default": "0"
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reply_to",
+   "fieldtype": "Data",
+   "label": "Reply-to address",
+   "options": "Email",
+   "default": "karachi@sanha.org.pk"
+  },
+  {
+   "fieldname": "portal_link",
+   "fieldtype": "Data",
+   "label": "Portal link",
+   "default": "https://portal.sanha.org.pk"
+  },
+  {
+   "fieldname": "max_per_run",
+   "fieldtype": "Int",
+   "label": "Maximum emails per run",
+   "default": "200"
+  },
+  {
+   "fieldname": "last_run",
+   "fieldtype": "Datetime",
+   "label": "Last run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_run_count",
+   "fieldtype": "Int",
+   "label": "Emails queued in last run",
+   "read_only": 1
+  }
+ ],
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-03 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Sanha",
+ "name": "Client Reminder Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "read": 1,
+   "role": "Admin",
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

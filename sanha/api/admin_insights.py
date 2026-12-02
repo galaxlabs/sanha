@@ -30,33 +30,69 @@ def _subject_from_message(message):
         return raw
 
 
+ACCOUNT_WORDS = re.compile(r"(?i)password|welcome|verif|login|sign.?in|registration|account|otp")
+
+
+def _kind(row, subject):
+    if row.reference_doctype == "Client":
+        return "reminder"
+    if row.reference_doctype == "Query":
+        return "query"
+    if row.reference_doctype == "User" or ACCOUNT_WORDS.search(subject or ""):
+        return "account"
+    return "other"
+
+
 @frappe.whitelist()
-def email_log(status=None, search=None, limit=200):
-    """Outgoing emails: recipients, subject, status and error. Message bodies are never returned."""
+def email_log(status=None, search=None, limit=200, from_date=None, to_date=None, kind=None, start=0):
+    """Outgoing emails: recipients, subject, kind, client, status and error. Message bodies are never returned."""
     _require_admin()
-    filters = {"status": status} if status else {}
+    filters = {}
+    if status:
+        filters["status"] = status
+    if from_date and to_date:
+        filters["creation"] = ["between", [from_date + " 00:00:00", to_date + " 23:59:59"]]
+    elif from_date:
+        filters["creation"] = [">=", from_date + " 00:00:00"]
+    elif to_date:
+        filters["creation"] = ["<=", to_date + " 23:59:59"]
+    page = min(cint(limit) or 200, 500)
+    needle = (search or "").strip().lower()
+    # When searching or filtering by kind, look further back so matches are not cut off by the page size.
+    scan = 2000 if (needle or kind) else page
     rows = frappe.get_all("Email Queue", filters=filters,
                           fields=["name", "creation", "modified", "status", "error", "sender", "reference_doctype", "reference_name", "communication", "message"],
-                          order_by="creation desc", limit_page_length=min(cint(limit) or 200, 500))
+                          order_by="creation desc", start=0 if (needle or kind) else cint(start), limit_page_length=scan)
     names = [row.name for row in rows]
     recipients = {}
     if names:
         for entry in frappe.get_all("Email Queue Recipient", filters={"parent": ["in", names]},
                                     fields=["parent", "recipient", "status", "error"], limit_page_length=0):
             recipients.setdefault(entry.parent, []).append({"recipient": entry.recipient, "status": entry.status, "error": (entry.error or "")[:300]})
-    needle = (search or "").strip().lower()
-    output, counts = [], {}
+    query_names = [row.reference_name for row in rows if row.reference_doctype == "Query" and row.reference_name]
+    query_client = dict(frappe.get_all("Query", filters={"name": ["in", query_names]}, fields=["name", "client_name"], as_list=True)) if query_names else {}
+    client_ids = set(query_client.values()) | {row.reference_name for row in rows if row.reference_doctype == "Client" and row.reference_name}
+    client_names = dict(frappe.get_all("Client", filters={"name": ["in", list(client_ids)]}, fields=["name", "client_name"], as_list=True)) if client_ids else {}
+    output, counts, kinds = [], {}, {}
     for row in rows:
         subject = (frappe.db.get_value("Communication", row.communication, "subject") if row.communication else "") or _subject_from_message(row.message)
+        client_id = query_client.get(row.reference_name) if row.reference_doctype == "Query" else (row.reference_name if row.reference_doctype == "Client" else None)
         item = {"name": row.name, "created": str(row.creation), "updated": str(row.modified), "status": row.status,
-                "error": (row.error or "")[:300], "sender": row.sender, "subject": subject,
+                "error": (row.error or "")[:300], "sender": row.sender, "subject": subject, "kind": _kind(row, subject),
+                "client": client_id, "client_name": client_names.get(client_id) or client_id,
                 "reference_doctype": row.reference_doctype, "reference_name": row.reference_name,
                 "recipients": recipients.get(row.name, [])}
-        if needle and needle not in " ".join([subject or "", row.sender or "", row.reference_name or ""] + [r["recipient"] or "" for r in item["recipients"]]).lower():
+        if kind and item["kind"] != kind:
+            continue
+        if needle and needle not in " ".join([subject or "", row.sender or "", row.reference_name or "", item["client_name"] or ""] + [r["recipient"] or "" for r in item["recipients"]]).lower():
             continue
         counts[row.status] = counts.get(row.status, 0) + 1
+        kinds[item["kind"]] = kinds.get(item["kind"], 0) + 1
         output.append(item)
-    return {"rows": output, "counts": counts}
+    has_more = len(rows) == scan if not (needle or kind) else len(output) > cint(start) + page
+    if needle or kind:
+        output = output[cint(start): cint(start) + page]
+    return {"rows": output, "counts": counts, "kinds": kinds, "has_more": has_more}
 
 
 @frappe.whitelist()
