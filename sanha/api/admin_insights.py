@@ -87,3 +87,38 @@ def inactive_clients():
                         "days": days, "bucket": bucket, "total_queries": cint(row.total)})
     clients.sort(key=lambda item: (item["days"] is not None, -(item["days"] or 0)))
     return {"clients": clients, "buckets": buckets}
+
+
+SECRET_PARAMS = re.compile(r"(?i)((?:key|token|reset_password_key|api_secret|password)=)[A-Za-z0-9_\-.%]{6,}")
+
+
+@frappe.whitelist()
+def email_message(name):
+    """One outgoing email as it was sent: subject, recipients and body. Reset keys and tokens are hidden."""
+    from email import message_from_string
+    from email import policy as email_policy
+    _require_admin()
+    row = frappe.db.get_value("Email Queue", name, ["message", "sender", "status", "creation", "communication", "reference_doctype", "reference_name"], as_dict=True)
+    if not row:
+        frappe.throw("Email not found.")
+    parsed = message_from_string(row.message or "", policy=email_policy.default)
+    html = text = ""
+    for part in parsed.walk():
+        if part.is_multipart() or part.get_content_disposition() == "attachment":
+            continue
+        try:
+            content = part.get_content()
+        except Exception:
+            continue
+        if part.get_content_type() == "text/html" and not html:
+            html = str(content)
+        elif part.get_content_type() == "text/plain" and not text:
+            text = str(content)
+    if not html and not text and row.communication:
+        html = frappe.db.get_value("Communication", row.communication, "content") or ""
+    subject = (frappe.db.get_value("Communication", row.communication, "subject") if row.communication else "") or _subject_from_message(row.message)
+    return {"name": name, "subject": subject, "sender": row.sender, "status": row.status, "created": str(row.creation),
+            "recipients": frappe.get_all("Email Queue Recipient", filters={"parent": name}, pluck="recipient"),
+            "reference_doctype": row.reference_doctype, "reference_name": row.reference_name,
+            "html": SECRET_PARAMS.sub(r"\1[hidden]", html)[:300000], "text": SECRET_PARAMS.sub(r"\1[hidden]", text)[:100000],
+            "body_removed": not (html or text)}

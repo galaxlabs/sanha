@@ -285,7 +285,7 @@ def _knowledge_context(message, staff):
         fields=["name", "title", "url", "publisher", "content_scope", "topics", "e_numbers", "trust_level", "badge", "last_checked_on", "valid_from", "valid_till", "status", "file", "version", "source_type", "ai_summary", "ai_summary_hash"],
         limit_page_length=500,
     )
-    output = []
+    output, general = [], []
     for row in rows:
         if not usable_for_ai(frappe._dict(row)):
             continue
@@ -293,6 +293,7 @@ def _knowledge_context(message, staff):
             continue
         haystack = " ".join(str(row.get(key) or "") for key in ("title", "publisher", "content_scope", "topics", "e_numbers")).lower()
         if words and not any(word in haystack for word in words):
+            general.append(row)
             continue
         output.append({
             "id": row.name,
@@ -305,6 +306,10 @@ def _knowledge_context(message, staff):
         })
         if len(output) >= 8:
             break
+    for row in general[:max(0, min(3, 8 - len(output)))]:
+        output.append({"id": row.name, "title": row.title, "url": row.url if (row.url or "").startswith("https://") else None,
+                       "badge": row.badge, "scope": row.content_scope, "last_checked_on": str(row.last_checked_on or ""),
+                       "summary": fresh_summary(row), "relation": "general reference"})
     return output
 
 

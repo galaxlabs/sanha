@@ -46,3 +46,17 @@ def submit_ready_client_drafts():
             frappe.db.set_value("Query", name, {"auto_submit_after": None, "auto_submit_user": None, "auto_submit_error": str(exc)[:1000]}, update_modified=False)
         finally:
             frappe.set_user(original_user)
+
+
+def refresh_copyright_year():
+    """Keeps the website footer copyright current: "2014-2024 Sanha ..." becomes "2014-<this year> Sanha ..."."""
+    import re
+    from frappe.utils import getdate, nowdate
+    year = str(getdate(nowdate()).year)
+    current = frappe.db.get_single_value("Website Settings", "copyright") or ""
+    updated = re.sub(r"\b((?:19|20)\d{2}\s*[-–]\s*)(?:19|20)\d{2}\b", lambda match: match.group(1) + year, current, count=1)
+    if updated == current:
+        updated = re.sub(r"\b(?:19|20)\d{2}\b", year, current, count=1)
+    if updated != current:
+        frappe.db.set_single_value("Website Settings", "copyright", updated)
+        frappe.db.commit()
