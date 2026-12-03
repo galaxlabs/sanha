@@ -144,6 +144,7 @@ Use only the supplied evidence and the existing approved memory. Mark general in
 def _draft(key, material, docs, fresh=False):
     """Draft or update the Draft memory entry for one material from the given decided Queries."""
     approved = frappe.get_all("Material Memory", filters={"material_key": key, "status": "Approved"}, fields=["summary", "halal_points", "material_type", "past_requests"], limit_page_length=1)
+    approved_notes = frappe.get_all("Material Memory", filters={"material_key": key, "status": "Approved"}, fields=["notes"], limit_page_length=1)
     draft_name = frappe.db.get_value("Material Memory", {"material_key": key, "status": "Draft"})
     draft = frappe.get_doc("Material Memory", draft_name) if draft_name else None
     queries = [] if fresh else [name for name in ((draft.source_queries if draft else "") or "").split(",") if name.strip()]
@@ -165,7 +166,11 @@ def _draft(key, material, docs, fresh=False):
     existing = {"approved_memory": approved[0] if approved else None,
                 "current_draft": {"summary": draft.summary, "halal_points": draft.halal_points, "past_requests": draft.get("past_requests")} if draft and not fresh else None}
     payload = json.dumps({"material": material, "existing": existing}, ensure_ascii=False, default=str) + "\nNEW EVIDENCE (one JSON per Query):\n" + "\n".join(evidence)
-    reply = _call_llm(config, [{"role": "system", "content": INSTRUCTION}, {"role": "user", "content": payload}],
+    from sanha.api.ai_terms import glossary_instruction
+    notes = [n for n in [draft.get("notes") if draft else None] + [a.get("notes") for a in approved_notes] if (n or "").strip()]
+    if notes:
+        payload = "ADMIN CORRECTIONS (binding; follow them exactly and fix any earlier wording):\n" + "\n".join(notes) + "\n\n" + payload
+    reply = _call_llm(config, [{"role": "system", "content": INSTRUCTION + glossary_instruction()}, {"role": "user", "content": payload}],
                       purpose="material_memory", reference=docs[0].name)
     try:
         parsed = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", str(reply or "").strip()))
@@ -285,7 +290,7 @@ def memory_references(doc, limit=3):
         return []
     query_words = set(key.split())
     rows = frappe.get_all("Material Memory", filters={"status": "Approved"},
-                          fields=["name", "material", "material_key", "material_type", "summary", "halal_points", "past_requests", "source_queries", "approved_on"],
+                          fields=["name", "material", "material_key", "material_type", "summary", "halal_points", "past_requests", "source_queries", "approved_on", "notes"],
                           order_by="approved_on desc", limit_page_length=500)
     scored = []
     for row in rows:
@@ -303,7 +308,7 @@ def memory_references(doc, limit=3):
     return [{"id": f"Y{i + 1}", "kind": "material_memory", "title": f"SANHA memory: {row.material}",
              "text": json.dumps({"material": row.material, "type": row.material_type, "summary": row.summary,
                                  "halal_points": row.halal_points, "past_requests": row.past_requests,
-                                 "learned_from": row.source_queries}, ensure_ascii=False),
+                                 "admin_note": row.notes, "learned_from": row.source_queries}, ensure_ascii=False),
              "scope": "SANHA-approved memory from earlier decisions; general guidance, not evidence about this supplier's product."}
             for i, (_, row) in enumerate(scored[:limit])]
 

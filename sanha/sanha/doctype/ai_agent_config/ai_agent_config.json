@@ -27,7 +27,10 @@
   "web_search_section",
   "web_search_enabled",
   "tavily_api_key",
-  "web_search_daily_limit"
+  "web_search_daily_limit",
+  "web_search_domains",
+  "terms_section",
+  "ai_glossary"
  ],
  "fields": [
   {
@@ -147,12 +150,27 @@
    "fieldname": "web_search_daily_limit",
    "fieldtype": "Int",
    "label": "Searches per day"
+  },
+  {
+   "fieldname": "web_search_domains",
+   "fieldtype": "Long Text",
+   "label": "Allowed sites for internet search (one per line; empty = default list)"
+  },
+  {
+   "fieldname": "terms_section",
+   "fieldtype": "Section Break",
+   "label": "SANHA terminology"
+  },
+  {
+   "fieldname": "ai_glossary",
+   "fieldtype": "Long Text",
+   "label": "Terms the AI must use (one per line; empty = default list)"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-02 19:22:27.141453",
+ "modified": "2026-12-04 02:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sanha",
  "name": "AI Agent Config",

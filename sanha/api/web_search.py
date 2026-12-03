@@ -45,11 +45,12 @@ def settings():
     _require_admin()
     config = _config()
     return {"enabled": cint(config.get("web_search_enabled")), "daily_limit": cint(config.get("web_search_daily_limit") or 50),
-            "key_saved": bool(_api_key(config)), "used_today": _used_today()}
+            "key_saved": bool(_api_key(config)), "used_today": _used_today(),
+            "domains": "\n".join(allowed_domains(config)), "domains_customised": bool((config.get("web_search_domains") or "").strip())}
 
 
 @frappe.whitelist(methods=["POST"])
-def save_settings(enabled=0, daily_limit=50, api_key=None):
+def save_settings(enabled=0, daily_limit=50, api_key=None, domains=None):
     """Save the switch and the limit; a new key is saved only when one is typed."""
     _require_admin()
     config = _config()
@@ -60,6 +61,8 @@ def save_settings(enabled=0, daily_limit=50, api_key=None):
         frappe.throw("Save a Tavily API key before enabling internet search.")
     config.web_search_enabled = enabled
     config.web_search_daily_limit = max(0, min(cint(daily_limit), 1000))
+    if domains is not None:
+        config.web_search_domains = str(domains).strip()[:8000]
     config.save(ignore_permissions=True)
     frappe.db.commit()
     return settings()
@@ -68,6 +71,29 @@ def save_settings(enabled=0, daily_limit=50, api_key=None):
 def available():
     config = _config()
     return bool(cint(config.get("web_search_enabled")) and _api_key(config))
+
+
+DEFAULT_DOMAINS = [
+    # Chemistry, food science and regulators
+    "pubchem.ncbi.nlm.nih.gov", "ncbi.nlm.nih.gov", "fao.org", "who.int", "efsa.europa.eu", "fda.gov", "ecfr.gov", "ec.europa.eu",
+    "echa.europa.eu", "food.gov.uk", "foodstandards.gov.au", "usda.gov", "sciencedirect.com", "springer.com", "mdpi.com", "nature.com",
+    "britannica.com", "ift.org", "ifst.org", "drap.gov.pk", "psqca.com.pk",
+    # Halal, Islamic and OIC sources
+    "oic-oci.org", "smiic.org", "sanha.org.pk", "sanha.co.za", "halal.gov.my", "jakim.gov.my", "muis.gov.sg", "halalmui.org", "ifanca.org", "gac.org.sa",
+]
+
+
+def allowed_domains(config=None):
+    """Sites the search may use (administrator list, or the default)."""
+    config = config or _config()
+    lines = [re.sub(r"^https?://|/.*$|^www\\.", "", line.strip().lower()) for line in (config.get("web_search_domains") or "").splitlines()]
+    lines = [line for line in lines if line and "." in line]
+    return lines or DEFAULT_DOMAINS
+
+
+def _allowed(url, domains):
+    host = re.sub(r"^https?://", "", url.lower()).split("/")[0].split(":")[0]
+    return any(host == d or host.endswith("." + d) for d in domains)
 
 
 STOP_WORDS = {"what", "with", "from", "that", "this", "does", "have", "used", "made", "same", "halal", "about", "which", "there", "their", "into", "also"}
@@ -97,7 +123,7 @@ def search_for_query(doc, question, max_results=5, search_text=None):
     if len(text) < 3:
         return [], "nothing_to_search"
     try:
-        response = requests.post(TAVILY_URL, json={"query": text, "search_depth": "basic", "max_results": max_results, "include_answer": False},
+        response = requests.post(TAVILY_URL, json={"query": text, "search_depth": "basic", "max_results": max_results, "include_answer": False, "include_domains": allowed_domains(config)[:300]},
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, timeout=(5, 20))
         frappe.cache().set_value(_counter_key(), _used_today() + 1, expires_in_sec=60 * 60 * 26)
         if response.status_code >= 400:
@@ -109,6 +135,8 @@ def search_for_query(doc, question, max_results=5, search_text=None):
     for row in rows[:max_results]:
         url = str(row.get("url") or "")
         if not url.startswith("https://") and not url.startswith("http://"):
+            continue
+        if not _allowed(url, allowed_domains(config)):
             continue
         results.append({"id": f"W{len(results) + 1}", "kind": "web", "title": str(row.get("title") or url)[:200], "url": url,
                         "text": str(row.get("content") or "")[:1500],

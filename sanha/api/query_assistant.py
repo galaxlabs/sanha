@@ -129,7 +129,8 @@ def ask(query, message, web=0):
             from sanha.api.web_search import search_for_query
             context["web_results"], web_status = search_for_query(doc, text, search_text=_search_text(doc, text))
             context["web_search_status"] = web_status
-        messages = [{"role": "system", "content": INSTRUCTION + json.dumps(context, ensure_ascii=False, default=str)[:60000]}]
+        from sanha.api.ai_terms import glossary_instruction
+        messages = [{"role": "system", "content": INSTRUCTION.replace("Context:\n", glossary_instruction() + "Context:\n") + json.dumps(context, ensure_ascii=False, default=str)[:60000]}]
         messages += _history(doc.name)
         messages.append({"role": "user", "content": text})
         config = frappe.get_single("AI Agent Config").as_dict()
