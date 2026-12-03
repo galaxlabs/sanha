@@ -153,11 +153,24 @@ def render(template=None, query=None, client=None):
     return {"subject": subject, "body": body, "recipients": recipients, "client": client, "values": values}
 
 
-def email_html(body):
-    """Plain text wrapped in the SANHA email layout; links become clickable, everything else is escaped."""
-    safe = html.escape(body or "")
-    safe = re.sub(r"(https?://[^\s<]+)", r'<a href="\1" style="color:#1f5f5b">\1</a>', safe)
-    paragraphs = "".join(f'<p dir="auto" style="margin:0 0 12px">{part.replace(chr(10), "<br>")}</p>' for part in re.split(r"\n\s*\n", safe) if part.strip())
+def clean_html(body):
+    """Formatted text from the editor, with scripts, event handlers and unknown tags removed."""
+    from frappe.utils.html_utils import sanitize_html
+    return sanitize_html(body or "", linkify=True)
+
+
+def plain_text(body):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", body or ""))).strip()
+
+
+def email_html(body, is_html=False):
+    """Text wrapped in the SANHA email layout. Plain text is escaped and links become clickable; formatted text is cleaned."""
+    if is_html:
+        paragraphs = f'<div dir="auto">{clean_html(body)}</div>'
+    else:
+        safe = html.escape(body or "")
+        safe = re.sub(r"(https?://[^\s<]+)", r'<a href="\1" style="color:#1f5f5b">\1</a>', safe)
+        paragraphs = "".join(f'<p dir="auto" style="margin:0 0 12px">{part.replace(chr(10), "<br>")}</p>' for part in re.split(r"\n\s*\n", safe) if part.strip())
     year = frappe.utils.getdate(nowdate()).year
     return f"""<div style="margin:0;padding:24px 12px;background:#eef2f1;font-family:Tahoma,Arial,sans-serif;color:#1f2937">
 <div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dbe4e3">
@@ -170,9 +183,9 @@ karachi@sanha.org.pk · +92 21 35295263 · © {year} SANHA Halal Pakistan</div><
 
 
 @frappe.whitelist()
-def preview_email(body):
+def preview_email(body, is_html=0):
     _require_staff()
-    return {"html": email_html(body)}
+    return {"html": email_html(body, cint(is_html))}
 
 
 def _addresses(value):
@@ -190,7 +203,7 @@ def _addresses(value):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_email(recipients, subject, body, query=None, client=None, cc=None, template=None):
+def send_email(recipients, subject, body, query=None, client=None, cc=None, template=None, is_html=0):
     """Send one email from the portal. It is stored on the Query (or Client) and shown in its history and the email log."""
     _require_staff()
     to, copy = _addresses(recipients), _addresses(cc) if cc else []
@@ -198,7 +211,8 @@ def send_email(recipients, subject, body, query=None, client=None, cc=None, temp
         frappe.throw("Add at least one recipient.")
     if len(to) + len(copy) > 10:
         frappe.throw("At most 10 recipients per email.")
-    if not (subject or "").strip() or not (body or "").strip():
+    is_html = cint(is_html)
+    if not (subject or "").strip() or not (plain_text(body) if is_html else (body or "").strip()):
         frappe.throw("Subject and text are required.")
     if re.search(r"\{(\w+)\}", subject + body):
         frappe.throw("Some placeholders are still unfilled: " + ", ".join(sorted(set(re.findall(r"\{(\w+)\}", subject + body)))))
@@ -206,7 +220,7 @@ def send_email(recipients, subject, body, query=None, client=None, cc=None, temp
         frappe.get_doc("Query", query).check_permission("read")
     doctype, name = ("Query", query) if query else (("Client", client) if client and frappe.db.exists("Client", client) else (None, None))
     from frappe.core.doctype.communication.email import make
-    result = make(doctype=doctype, name=name, content=email_html(body), subject=subject.strip()[:250],
+    result = make(doctype=doctype, name=name, content=email_html(body, is_html), subject=subject.strip()[:250],
                   recipients=", ".join(to), cc=", ".join(copy) or None, send_email=True, communication_medium="Email",
                   sender_full_name=frappe.db.get_value("User", frappe.session.user, "full_name"), print_letterhead=False)
     if doctype == "Query":
