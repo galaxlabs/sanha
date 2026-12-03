@@ -69,6 +69,29 @@ def profile_agents(doc):
     return {a.strip() for a in (doc.get("agents") or "").split(",") if a.strip() in AGENTS}
 
 
+# Used when an administrator saves a connection without choosing a model. The connection test then
+# replaces it with a model the key can really use (see pick_model).
+DEFAULT_MODELS = {"OpenAI": "gpt-4o-mini", "Claude": "claude-sonnet-5-5", "Gemini": "gemini-2.5-flash",
+                  "DeepSeek": "deepseek-chat", "Qwen": "qwen-plus"}
+AVOID = re.compile(r"(?:lite|exp|preview|tts|image|audio|embedding|vision-preview|thinking|live|nano|realtime)", re.IGNORECASE)
+
+
+def _version(name):
+    return [int(n) for n in re.findall(r"\d+", name)][:4]
+
+
+def pick_model(provider, models):
+    """A good general model from those the key can use: the default if listed, else the newest suitable one."""
+    if not models:
+        return None
+    if DEFAULT_MODELS.get(provider) in models:
+        return DEFAULT_MODELS[provider]
+    usable = [m for m in models if not AVOID.search(m)] or list(models)
+    family = {"Gemini": "flash", "Claude": "sonnet", "OpenAI": "gpt-4o", "Qwen": "plus", "DeepSeek": "chat"}.get(provider, "")
+    preferred = [m for m in usable if family in m] or usable
+    return sorted(preferred, key=_version, reverse=True)[0]
+
+
 def profiles_available():
     return bool(frappe.db.exists("DocType", "AI Provider Profile"))
 
@@ -142,6 +165,11 @@ def save_profile(data, name=None):
         if unknown:
             frappe.throw("Unknown agent: " + ", ".join(sorted(unknown)))
         data["agents"] = ",".join(a for a in AGENTS if a in {c.strip() for c in chosen})
+    provider = data.get("provider") or (doc.provider if name else None)
+    if "model" in data and not (data.get("model") or "").strip() and provider in DEFAULT_MODELS:
+        data["model"] = DEFAULT_MODELS[provider]
+    elif not name and not data.get("model") and provider in DEFAULT_MODELS:
+        data["model"] = DEFAULT_MODELS[provider]
     for field, value in data.items():
         if field == "api_key":
             if value is not None and not isinstance(value, str): frappe.throw("API key must be text.")
@@ -240,13 +268,23 @@ def test_connection(name):
             else:
                 break
         models = sorted(set(models))
-        status = "authenticated_model_listed" if doc.model in models else "authenticated_select_available_model"
+        if doc.model in models:
+            status = "authenticated_model_listed"
+        else:
+            chosen = pick_model(doc.provider, models)
+            if chosen:
+                # The saved model is missing or not offered for this key: choose one the key can use.
+                frappe.db.set_value("AI Provider Profile", name, "model", chosen, update_modified=False)
+                doc.model = chosen
+                status = "authenticated_model_selected"
+            else:
+                status = "authenticated_select_available_model"
     except ProviderError as error:
         status = error.reason
     except Exception:
         status = "connection_error"
     frappe.db.set_value("AI Provider Profile", name, {"last_test_status": status, "last_tested": now()}, update_modified=False)
-    return {"status": status, "models": models, "generation_calls": 0}
+    return {"status": status, "models": models, "model": doc.model, "generation_calls": 0}
 
 
 def estimate_tokens(messages):
