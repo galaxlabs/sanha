@@ -135,7 +135,8 @@ def _context(query=None, client=None):
 
 
 def _fill(text, values):
-    return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1), m.group(0))), text or "")
+    # A value that is not known yet keeps its {placeholder}, so it can still be filled or noticed before sending.
+    return re.sub(r"\{(\w+)\}", lambda m: str(values.get(m.group(1)) or m.group(0)), text or "")
 
 
 @frappe.whitelist()
