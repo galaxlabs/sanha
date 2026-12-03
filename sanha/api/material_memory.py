@@ -126,31 +126,36 @@ def _evidence(doc):
             "conversation": _conversation(doc), "saved_review": review}
 
 
+NONE_REQUESTED = "ریکارڈ میں کوئی درخواست نہیں"
+
 INSTRUCTION = """You maintain SANHA's material memory: short, reusable knowledge about one raw material, learned from SANHA's own decided Queries.
 For each Query you get: its fields, the saved document review, the workflow history (which role moved it to which state, when),
 and the conversation (team comments, portal messages, emails, assistant questions) with the role of each writer.
 Write in Urdu (keep scientific names, codes, document names and company names of manufacturers/suppliers as written).
 Never write the client's company name, any person's name, email address or phone number; use roles (Evaluation, Shariah Board, client, supplier).
 Return compact JSON: {"material_type": text, "summary": text, "halal_points": text, "past_requests": text}.
-- summary (<= 900 characters): what the material is, its usual sources and manufacturing route, and what SANHA decided before and why, naming the Query IDs.
-- halal_points (<= 700 characters): halal-critical points staff should check next time (animal or alcohol origin, processing aids, coatings, carriers, certificates or declarations needed), each tied to the evidence.
-- past_requests (<= 700 characters): what SANHA asked for on these Queries and from whom (for example "Evaluation نے client سے MSDS اور halal certificate مانگا"), what was answered, and what finally settled it. Write "ریکارڈ میں کوئی درخواست نہیں" if none.
+- summary (<= 900 characters): what the material is, how it is made, and what SANHA decided before and why, naming the Query IDs. If the material can be made by more than one route (for example synthetic, fermentation, animal or plant extraction), name the routes as general industrial knowledge and say which route the evidence shows for each Query.
+- halal_points (<= 700 characters): the halal-critical points staff should check next time for THIS material (origin route, animal or alcohol involvement, processing aids, carriers, coatings, the documents that settled it before), each tied to the evidence or marked as general industrial knowledge.
+- past_requests (<= 700 characters): ONLY requests and replies that appear in the conversation items. For each one give the Query ID, who asked whom (roles) and what, and what was answered, staying close to the original words. A workflow state change, an approval, or a remark such as "from synthetic source" is NOT a request. Do not assume that documents were requested because they exist on the Query. If no conversation item contains a request, return exactly: "ریکارڈ میں کوئی درخواست نہیں" and nothing else.
 - material_type: the exact type or grade if the evidence shows it (for example PET, PP, glass, sodium caseinate), otherwise an empty string.
-Use only the supplied evidence and the existing memory. Mark general industrial knowledge with "عام صنعتی علم:". Never invent decisions, requests or sources."""
+Use only the supplied evidence and the existing approved memory. Mark general industrial knowledge with "عام صنعتی علم:". Never invent decisions, requests, replies or sources."""
 
 
-def _draft(key, material, docs):
+def _draft(key, material, docs, fresh=False):
     """Draft or update the Draft memory entry for one material from the given decided Queries."""
     approved = frappe.get_all("Material Memory", filters={"material_key": key, "status": "Approved"}, fields=["summary", "halal_points", "material_type", "past_requests"], limit_page_length=1)
     draft_name = frappe.db.get_value("Material Memory", {"material_key": key, "status": "Draft"})
     draft = frappe.get_doc("Material Memory", draft_name) if draft_name else None
-    queries = [name for name in ((draft.source_queries if draft else "") or "").split(",") if name.strip()]
-    docs = [doc for doc in docs if doc.name not in queries or not (draft and draft.summary)]
+    queries = [] if fresh else [name for name in ((draft.source_queries if draft else "") or "").split(",") if name.strip()]
+    docs = [doc for doc in docs if fresh or doc.name not in queries or not (draft and draft.summary)]
     if not docs:
         return {"status": "already_included", "name": draft.name if draft else None}
     evidence, size = [], 0
+    talk = {}
     for doc in docs[:MAX_QUERIES_PER_DRAFT]:
-        item = json.dumps(_evidence(doc), ensure_ascii=False, default=str)[:14000]
+        facts = _evidence(doc)
+        talk[doc.name] = len(facts["conversation"])
+        item = json.dumps(facts, ensure_ascii=False, default=str)[:14000]
         if evidence and size + len(item) > 48000:
             break
         evidence.append(item)
@@ -158,7 +163,7 @@ def _draft(key, material, docs):
     from sanha.api.chat import _call_llm
     config = frappe.get_single("AI Agent Config").as_dict()
     existing = {"approved_memory": approved[0] if approved else None,
-                "current_draft": {"summary": draft.summary, "halal_points": draft.halal_points, "past_requests": draft.get("past_requests")} if draft else None}
+                "current_draft": {"summary": draft.summary, "halal_points": draft.halal_points, "past_requests": draft.get("past_requests")} if draft and not fresh else None}
     payload = json.dumps({"material": material, "existing": existing}, ensure_ascii=False, default=str) + "\nNEW EVIDENCE (one JSON per Query):\n" + "\n".join(evidence)
     reply = _call_llm(config, [{"role": "system", "content": INSTRUCTION}, {"role": "user", "content": payload}],
                       purpose="material_memory", reference=docs[0].name)
@@ -168,6 +173,7 @@ def _draft(key, material, docs):
         frappe.log_error(title="Material memory: unreadable AI reply", message=str(reply)[:2000])
         return {"status": "unreadable_reply"}
     used = [doc.name for doc in docs[:len(evidence)]]
+    parsed["past_requests"] = _checked_requests(str(parsed.get("past_requests") or ""), talk)
     entry = draft or frappe.new_doc("Material Memory")
     entry.material = (material or "").strip()[:140]
     entry.material_key = key
@@ -181,6 +187,20 @@ def _draft(key, material, docs):
     entry.save(ignore_permissions=True) if entry.name else entry.insert(ignore_permissions=True)
     frappe.db.commit()
     return {"status": "drafted", "name": entry.name, "queries": used}
+
+
+def _checked_requests(value, talk):
+    """Keep the AI's account of requests only where the record has conversation to support it."""
+    value = value.strip()
+    if not any(talk.values()):
+        return NONE_REQUESTED
+    named = set(re.findall(r"Query-\d+", value))
+    if named and not any(talk.get(name) for name in named):
+        return NONE_REQUESTED
+    # A real account must not also end with "nothing requested".
+    if value != NONE_REQUESTED and value.endswith(NONE_REQUESTED):
+        value = value[: -len(NONE_REQUESTED)].rstrip(" ۔.")
+    return value or NONE_REQUESTED
 
 
 def _decided_queries_for(key, limit=MAX_QUERIES_PER_DRAFT):
@@ -345,3 +365,40 @@ def admin_generate(query):
     """Administrator asks for a draft from one decided Query (for example an older decision)."""
     _require_admin()
     return draft_for_query(query)
+
+
+@frappe.whitelist(methods=["POST"])
+def admin_redo(name):
+    """Make this Draft again from the decided Queries, without showing the AI the earlier draft text."""
+    _require_admin()
+    entry = frappe.get_doc("Material Memory", name)
+    if entry.status != "Draft":
+        frappe.throw("Only a Draft can be made again.")
+    names = _decided_queries_for(entry.material_key) or [n for n in (entry.source_queries or "").split(",") if n.strip()][:MAX_QUERIES_PER_DRAFT]
+    if not names:
+        frappe.throw("No decided Query found for this material.")
+    return _draft(entry.material_key, entry.material, [frappe.get_doc("Query", n) for n in names], fresh=True)
+
+
+def redo_drafts(names):
+    """Background: redo several Drafts (administrator request)."""
+    done = []
+    for name in names:
+        try:
+            entry = frappe.get_doc("Material Memory", name)
+            if entry.status == "Draft":
+                found = _decided_queries_for(entry.material_key)
+                done.append(_draft(entry.material_key, entry.material, [frappe.get_doc("Query", n) for n in found], fresh=True).get("status"))
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"Material memory redo failed: {name}")
+    return done
+
+
+@frappe.whitelist(methods=["POST"])
+def admin_redo_all_drafts():
+    """Redo every current Draft in the background (for example after the AI instruction changed)."""
+    _require_admin()
+    names = frappe.get_all("Material Memory", filters={"status": "Draft"}, pluck="name", limit_page_length=200)
+    frappe.enqueue("sanha.api.material_memory.redo_drafts", queue="long", timeout=3600, names=names)
+    return {"queued": len(names)}
