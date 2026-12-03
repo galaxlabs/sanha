@@ -1,74 +1,54 @@
-<div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f4f4f4; padding: 30px; border-radius: 15px;">
-    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.1);">
-        
-        <div style="padding: 25px; text-align: center; 
-            {% if doc.workflow_state in ['Halal', 'Approved'] %} background-color: #28a745; 
-            {% elif doc.workflow_state in ['Haram', 'Rejected'] %} background-color: #dc3545; 
-            {% else %} background-color: #007bff; {% endif %} color: #ffffff;">
-            
-            {% if doc.workflow_state == "Submitted" %}
-                <div style="font-size: 40px; margin-bottom: 10px;">📩</div>
-                <h2 style="margin: 0; text-transform: uppercase; letter-spacing: 2px;">Query Submitted</h2>
-            {% elif doc.workflow_state in ['Halal', 'Approved'] %}
-                <div style="font-size: 40px; margin-bottom: 10px;">✅</div>
-                <h2 style="margin: 0; text-transform: uppercase; letter-spacing: 2px;">Query Approved</h2>
-            {% elif doc.workflow_state in ['Haram', 'Rejected'] %}
-                <div style="font-size: 40px; margin-bottom: 10px;">❌</div>
-                <h2 style="margin: 0; text-transform: uppercase; letter-spacing: 2px;">Query Rejected</h2>
-            {% else %}
-                <div style="font-size: 40px; margin-bottom: 10px;">🔄</div>
-                <h2 style="margin: 0; text-transform: uppercase; letter-spacing: 2px;">Status Updated</h2>
-            {% endif %}
-        </div>
-
-        <div style="padding: 30px; color: #444444; line-height: 1.6;">
-            <p style="font-size: 16px;">Dear <strong>{{ doc.client_name }}</strong>,</p>
-            
-            <p>This is to inform you that your query <strong>{{ doc.name }}</strong> has been updated to the following stage:</p>
-
-            <div style="background-color: #f9f9f9; border: 1px solid #eeeeee; padding: 20px; border-radius: 8px; margin: 20px 0;">
-                <table style="width: 100%; border-collapse: collapse;">
-                    <tr>
-                        <td style="padding: 5px 0; color: #888; font-size: 13px;">Raw Material</td>
-                        <td style="padding: 5px 0; font-weight: bold; text-align: right;">{{ doc.raw_material }}</td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 5px 0; color: #888; font-size: 13px;">Manufacturer</td>
-                        <td style="padding: 5px 0; font-weight: bold; text-align: right;">{{ doc.manufacturer }}</td>
-                    </tr>
-                    <tr>
-                        <td style="padding: 5px 0; color: #888; font-size: 13px;">Current Status</td>
-                        <td style="padding: 5px 0; font-weight: bold; text-align: right; color: #007bff;">{{ doc.workflow_state.upper() }}</td>
-                    </tr>
-                </table>
-            </div>
-
-            <div style="margin-bottom: 25px;">
-                {% if doc.workflow_state == "Submitted" %}
-                    <p>Your application is currently in the <strong>Verification Queue</strong>. Our technical team will review the attached documents shortly.</p>
-                {% elif doc.workflow_state in ['Halal', 'Approved'] %}
-                    <p style="color: #28a745; font-weight: bold;">Good news! The item meets the required Halal standards. You may proceed with using this material in your production.</p>
-                {% elif doc.workflow_state in ['Haram', 'Rejected'] %}
-                    <p style="color: #dc3545; font-weight: bold;">Unfortunately, this item does not meet the necessary criteria. Please check the system comments for detailed reasons.</p>
-                {% else %}
-                    <p>Your query is being processed. Please click the button below to view the latest logs and comments.</p>
-                {% endif %}
-            </div>
-
-            <div style="text-align: center; margin-top: 30px;">
-                <a href="{{ frappe.utils.get_url_to_form('Query', doc.name) }}" 
-                   style="background-color: #007bff; color: #ffffff; padding: 15px 30px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
-                   View in Portal
-                </a>
-            </div>
-        </div>
-
-        <div style="background-color: #eeeeee; padding: 20px; text-align: center; font-size: 12px; color: #777777;">
-            <p style="margin: 0;"><strong>SANHA Pakistan</strong></p>
-            <p style="margin: 5px 0 0 0;">Evaluation & Research Department</p>
-            <p style="margin: 15px 0 0 0; border-top: 1px solid #dddddd; padding-top: 15px;">
-                This is a secure system notification. For your security, please do not share your login credentials.
-            </p>
-        </div>
-    </div>
+{%- set s = doc.workflow_state -%}
+{%- if s in ["Approved", "Halal"] -%}
+  {%- set tone = "#15803d" -%}{%- set badge = "منظور · Approved" -%}
+  {%- set ur = "خوشخبری! آپ کی Query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) حلال معیار کے مطابق <b>منظور</b> ہو گئی ہے۔ آپ یہ خام مال اپنی پیداوار میں استعمال کر سکتے ہیں۔ منظوری کی تفصیل پورٹل پر دستیاب ہے۔" -%}
+  {%- set en = "Good news! Your query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) has been <b>approved</b> as meeting the halal requirements. You may use this material in your production. The approval details are available on the portal." -%}
+  {%- set action = "منظوری دیکھیں / View approval" -%}{%- set show_note = False -%}
+{%- elif s == "Returned" -%}
+  {%- set tone = "#b45309" -%}{%- set badge = "واپس · Returned" -%}
+  {%- set ur = "آپ کی Query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) <b>واپس</b> کی گئی ہے کیونکہ اس میں کچھ درستی یا دستاویزات درکار ہیں۔ براہ کرم نیچے دی گئی وجہ دیکھ کر درستی کریں اور <b>دوبارہ جمع کرائیں</b>۔" -%}
+  {%- set en = "Your query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) has been <b>returned</b> because a correction or documents are needed. Please see the reason below, make the correction and <b>submit it again</b>." -%}
+  {%- set action = "درستی کریں اور دوبارہ جمع کرائیں / Correct and resubmit" -%}{%- set show_note = True -%}
+{%- elif s in ["Rejected", "Haram"] -%}
+  {%- set tone = "#c53030" -%}{%- set badge = "مسترد · Not approved" -%}
+  {%- set ur = "افسوس کہ آپ کی Query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) حلال معیار پر پوری نہیں اتری اور <b>مسترد</b> کر دی گئی ہے۔ وجہ نیچے درج ہے۔ کسی سوال کے لیے اس ای میل کا جواب دیں۔" -%}
+  {%- set en = "We regret that your query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) did not meet the halal requirements and has been <b>rejected</b>. The reason is given below. Reply to this email if you have any question." -%}
+  {%- set action = "تفصیل دیکھیں / View details" -%}{%- set show_note = True -%}
+{%- elif s == "Doubtful" -%}
+  {%- set tone = "#7c3aed" -%}{%- set badge = "وضاحت درکار · Clarification needed" -%}
+  {%- set ur = "آپ کی Query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) کے ماخذ کے بارے میں ابھی <b>یقین نہیں</b> ہو سکا۔ فیصلے کے لیے مزید وضاحت یا دستاویز درکار ہے، تفصیل نیچے ہے۔" -%}
+  {%- set en = "The origin of your query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) could not yet be confirmed (<b>doubtful</b>). More clarification or documents are needed before a decision; details below." -%}
+  {%- set action = "وضاحت فراہم کریں / Provide clarification" -%}{%- set show_note = True -%}
+{%- else -%}
+  {%- set tone = "#2c9f98" -%}{%- set badge = s -%}
+  {%- set ur = "آپ کی Query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) کی حالت اب <b>" ~ s ~ "</b> ہے۔" -%}
+  {%- set en = "Your query <b>" ~ doc.name ~ "</b> (<b>" ~ (doc.raw_material or "") | e ~ "</b>) is now <b>" ~ s ~ "</b>." -%}
+  {%- set action = "پورٹل پر دیکھیں / View on the portal" -%}{%- set show_note = False -%}
+{%- endif -%}
+<div style="background:#eef2f1;padding:20px 10px;font-family:Tahoma,Arial,sans-serif;color:#1f2937">
+<div style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dbe4e3">
+<div style="text-align:center;padding:20px 16px 12px;border-bottom:3px solid #2c9f98"><img src="https://evaluation.sanha.org.pk/files/sanha-logo.png" alt="SANHA" style="height:64px">
+<h1 style="margin:8px 0 0;font-size:18px;color:#1f5f5b">SANHA Halal Pakistan</h1></div>
+<div style="text-align:center;padding:14px 0 0"><span style="display:inline-block;background:{{ tone }};color:#ffffff;border-radius:999px;padding:5px 16px;font-weight:700">{{ badge }}</span></div>
+<div dir="rtl" style="padding:16px 24px;line-height:1.9;font-size:15px;text-align:right;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq',Tahoma,Arial,sans-serif">
+<p>محترم {{ client_title | e }}،<br>السلام علیکم۔</p><p>{{ ur }}</p></div>
+<div style="padding:0 24px">
+<table dir="ltr" style="width:100%;border-collapse:collapse;background:#f8fafa;border:1px solid #e5e7eb;border-radius:8px">
+<tr><td style="padding:6px 8px;color:#6b7280;font-size:13px">Query</td><td style="padding:6px 8px;font-weight:600">{{ doc.name }}</td></tr>
+<tr><td style="padding:6px 8px;color:#6b7280;font-size:13px">Raw Material / خام مال</td><td style="padding:6px 8px;font-weight:600">{{ (doc.raw_material or "") | e }}</td></tr>
+<tr><td style="padding:6px 8px;color:#6b7280;font-size:13px">Manufacturer</td><td style="padding:6px 8px;font-weight:600">{{ (doc.manufacturer or "—") | e }}</td></tr>
+<tr><td style="padding:6px 8px;color:#6b7280;font-size:13px">Status / حالت</td><td style="padding:6px 8px;font-weight:600;color:{{ tone }}">{{ badge }}</td></tr>
+</table>
+{%- if show_note and team_note %}
+<div style="margin:14px 0;padding:12px 14px;background:#fff7ed;border-right:4px solid {{ tone }};border-radius:6px">
+<div style="font-size:13px;color:#6b7280">ٹیم کا تبصرہ / Team comment</div><div dir="auto" style="margin-top:4px">{{ team_note | e }}</div></div>
+{%- endif %}
 </div>
+<div style="text-align:center;margin:18px 0 6px"><a href="{{ portal_link }}" style="background:#2c9f98;color:#ffffff;text-decoration:none;padding:11px 26px;border-radius:8px;display:inline-block">{{ action }}</a></div>
+<div dir="ltr" style="padding:16px 24px;line-height:1.8;font-size:15px;border-top:1px dashed #cbd5e1;margin-top:12px">
+<p>Dear {{ client_title | e }},</p><p>{{ en }}</p></div>
+<div style="padding:14px 20px 18px;font-size:12px;color:#6b7280;text-align:center;background:#f8fafa;border-top:1px solid #e5e7eb;line-height:1.7">
+Evaluation Department, SANHA Halal Associates Pakistan (Pvt.) Ltd.<br>
+Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi · karachi@sanha.org.pk · +92 21 35295263<br>
+یہ خودکار پیغام ہے؛ اپنا پاس ورڈ کسی کو نہ بتائیں۔ · This is an automatic message; never share your password.</div>
+</div></div>

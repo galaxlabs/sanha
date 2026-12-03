@@ -71,3 +71,24 @@ def mark_read(user):
     from frappe.utils import now_datetime
     now = now_datetime()
     frappe.db.sql("UPDATE `tabPortal Message` SET read_at=%s, delivered_at=COALESCE(delivered_at, %s) WHERE recipient=%s AND is_system=1 AND read_at IS NULL", (now, now, user))
+
+
+TEAM_ROLES = ("Admin", "Evaluation")
+
+
+def on_query_update(doc, method=None):
+    """Doc event (Query on_update): when a client submits a Query, tell Admin and Evaluation in Messages (no email)."""
+    if doc.workflow_state != "Submitted" or not doc.has_value_changed("workflow_state"):
+        return
+    users = frappe.get_all("Has Role", filters={"parenttype": "User", "role": ["in", list(TEAM_ROLES)]}, pluck="parent")
+    users = frappe.get_all("User", filters={"name": ["in", list(set(users))], "enabled": 1, "user_type": "System User"}, pluck="name")
+    client = doc.get("client_name")
+    client_title = (frappe.db.get_value("Client", client, "client_name") if client and frappe.db.exists("Client", client) else client) or ""
+    subject = f"📥 New query / نئی Query: {doc.name} – {_text(doc.raw_material, 120)}"
+    message = "\n".join([subject, f"Client / کلائنٹ: {client_title} · Manufacturer: {_text(doc.manufacturer, 120) or '—'}",
+                         f"{PORTAL}/queries/{doc.name}"])
+    for user in users:
+        if user in ("Administrator", "Guest"):
+            continue
+        frappe.get_doc({"doctype": "Portal Message", "sender": "Administrator", "recipient": user, "message": message,
+                        "query_reference": doc.name, "is_system": 1, "subject": subject[:140]}).insert(ignore_permissions=True)
