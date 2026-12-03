@@ -5,6 +5,7 @@ in a month; clients marked "no reminder email" are skipped. Every email is queue
 Client, so it appears in the email log.
 """
 import html
+import re
 
 import frappe
 from frappe.utils import add_days, cint, date_diff, format_date, get_url, getdate, nowdate
@@ -34,6 +35,8 @@ def _settings():
         max_per_run=cint(doc.max_per_run) or 200,
         last_run=str(doc.last_run or "") or None,
         last_run_count=cint(doc.last_run_count),
+        email_subject=(doc.get("email_subject") or "").strip(),
+        email_body=(doc.get("email_body") or "").strip(),
     )
 
 
@@ -97,86 +100,81 @@ STYLE = """
   .head img { height: 68px; }
   .head h1 { margin: 8px 0 0; font-size: 18px; color: #1f5f5b; }
   .subject { padding: 10px 20px; background: #f3f8f7; font-size: 13px; color: #475569; }
-  .section { padding: 20px 24px; line-height: 1.9; font-size: 15px; }
-  .ur { direction: rtl; text-align: right; font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", Tahoma, Arial, sans-serif; }
-  .en { direction: ltr; text-align: left; border-top: 1px dashed #cbd5e1; }
+  .content { padding: 20px 24px; line-height: 1.9; font-size: 15px; }
+  .content [dir=rtl] { text-align: right; font-family: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", Tahoma, Arial, sans-serif; }
+  .content [dir=ltr] { text-align: left; }
+  .content hr { border: none; border-top: 1px dashed #cbd5e1; margin: 18px 0; }
   ul { margin: 6px 0 12px; padding-inline-start: 22px; }
-  .button { text-align: center; margin: 18px 0 6px; }
+  .button { text-align: center; margin: 6px 0 20px; }
   .button a { background: #2c9f98; color: #ffffff; text-decoration: none; padding: 11px 26px; border-radius: 8px; display: inline-block; }
   .foot { padding: 14px 20px 18px; font-size: 12px; color: #6b7280; text-align: center; background: #f8fafa; border-top: 1px solid #e5e7eb; line-height: 1.7; }
 """
+PLACEHOLDERS = {"client_name": "کلائنٹ کا نام", "activity_ur": "آخری Query کا اردو جملہ", "activity_en": "آخری Query کا انگریزی جملہ",
+                "last_query_date": "آخری Query کی تاریخ", "months": "کتنے ماہ پہلے", "reply_to": "جواب کا پتہ", "portal_link": "پورٹل لنک", "year": "سال"}
+DEFAULT_BODY = """<div dir="rtl">
+<p>محترم {client_name}،</p>
+<p>السلام علیکم۔</p>
+<p>{activity_ur}</p>
+<p>اگر آپ نے کوئی نیا خام مال شامل کیا ہے، سپلائر یا مینوفیکچرر بدلا ہے، یا آپ کی کسی دستاویز کی میعاد ختم ہونے والی ہے، تو پورٹل پر یہ کام جلد ہو سکتے ہیں:</p>
+<ul><li>نئے خام مال کی Query دستاویزات کے ساتھ جمع کرائیں</li><li>پچھلی Queries کی حالت دیکھیں اور منظوریاں ڈاؤن لوڈ کریں</li><li>حلال سرٹیفکیٹ، ایم ایس ڈی ایس اور اسپیسیفکیشن تازہ رکھیں</li></ul>
+<p>کسی مدد یا سوال کے لیے اس ای میل کا جواب دیں، یا ہماری ایویلیوایشن ٹیم سے {reply_to} یا ‎+92 21 35295263 پر رابطہ کریں۔</p>
+<p>SANHA Halal Pakistan پر اعتماد کا شکریہ۔</p>
+<p>والسلام،<br>شعبہ ایویلیوایشن<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p>
+</div>
+<hr>
+<div dir="ltr">
+<p>Dear {client_name},</p>
+<p>Assalam-o-Alaikum.</p>
+<p>{activity_en}</p>
+<p>If you have introduced new raw materials, changed suppliers or manufacturers, or have documents close to expiry, the portal lets you handle them quickly:</p>
+<ul><li>Submit a new raw material query with its supporting documents</li><li>Check the status of earlier queries and download approvals</li><li>Keep halal certificates, MSDS and specifications up to date</li></ul>
+<p>If you need help with a submission or have a question about your certification, reply to this email or contact our evaluation team at {reply_to} or +92 21 35295263.</p>
+<p>Thank you for your continued trust in SANHA Halal Pakistan.</p>
+<p>Kind regards,<br>Evaluation Department<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p>
+</div>"""
 
 
-def render(item, settings=None):
-    """Subject and HTML body for one client, in the design of the first approved preview.
-    The <style> block gives the exact look; the same rules are repeated inline for mail programs that drop <style>."""
-    settings = settings or _settings()
-    name = html.escape(item.get("client_name") or "")
-    link = html.escape(settings.portal_link)
-    reply = html.escape(settings.reply_to)
+def _values(item, settings):
     year = getdate(nowdate()).year
+    values = {"client_name": item.get("client_name") or "", "reply_to": settings.reply_to, "portal_link": settings.portal_link, "year": str(year),
+              "last_query_date": "", "months": ""}
     if item.get("last_query"):
         months = max(1, round((item.get("days") or 30) / 30))
-        when = html.escape(format_date(item["last_query"], "dd-MM-yyyy"))
-        ur_line = f"ہم نے دیکھا کہ SANHA پورٹل پر آپ کی آخری خام مال کی Query {when} کو جمع ہوئی تھی، یعنی تقریباً {months} ماہ پہلے۔ امید ہے آپ کا کام بخوبی چل رہا ہے۔"
-        en_line = f"We noticed that your last raw material query on the SANHA portal was submitted on {when}, about {months} month(s) ago. We hope your operations are running smoothly."
+        when = format_date(item["last_query"], "dd-MM-yyyy")
+        values.update(last_query_date=when, months=str(months),
+                      activity_ur=f"ہم نے دیکھا کہ SANHA پورٹل پر آپ کی آخری خام مال کی Query {when} کو جمع ہوئی تھی، یعنی تقریباً {months} ماہ پہلے۔ امید ہے آپ کا کام بخوبی چل رہا ہے۔",
+                      activity_en=f"We noticed that your last raw material query on the SANHA portal was submitted on {when}, about {months} month(s) ago. We hope your operations are running smoothly.")
     else:
-        ur_line = "ہم نے دیکھا کہ SANHA پورٹل پر آپ کی طرف سے ابھی تک کوئی خام مال کی Query جمع نہیں ہوئی۔ امید ہے آپ کا کام بخوبی چل رہا ہے۔"
-        en_line = "We noticed that no raw material query has been submitted from your account on the SANHA portal yet. We hope your operations are running smoothly."
-    s_section = "padding:20px 24px;line-height:1.9;font-size:15px;"
-    s_ur = s_section + "direction:rtl;text-align:right;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq',Tahoma,Arial,sans-serif;"
-    s_en = s_section + "direction:ltr;text-align:left;border-top:1px dashed #cbd5e1;"
-    s_link = "background:#2c9f98;color:#ffffff;text-decoration:none;padding:11px 26px;border-radius:8px;display:inline-block;"
-    button = lambda text: f'<div class="button" style="text-align:center;margin:18px 0 6px"><a href="{link}" style="{s_link}">{text}</a></div>'
-    body = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>{STYLE}</style></head>
+        values.update(activity_ur="ہم نے دیکھا کہ SANHA پورٹل پر آپ کی طرف سے ابھی تک کوئی خام مال کی Query جمع نہیں ہوئی۔ امید ہے آپ کا کام بخوبی چل رہا ہے۔",
+                      activity_en="We noticed that no raw material query has been submitted from your account on the SANHA portal yet. We hope your operations are running smoothly.")
+    return values
+
+
+def _fill(template, values, escape=True):
+    return re.sub(r"\{(\w+)\}", lambda m: (html.escape(values[m.group(1)]) if escape else values[m.group(1)]) if m.group(1) in values else m.group(0), template or "")
+
+
+def render(item, settings=None, body=None, subject=None):
+    """Subject and HTML for one client: the editable text (saved, or the draft being previewed) inside the fixed SANHA frame."""
+    from sanha.api.templates import clean_html
+    settings = settings or _settings()
+    values = _values(item, settings)
+    subject_text = _fill(subject if subject is not None else (settings.email_subject or SUBJECT), values, escape=False).strip() or SUBJECT
+    content = _fill(clean_html(body if body is not None else (settings.email_body or DEFAULT_BODY)), values)
+    link = html.escape(settings.portal_link)
+    page = f"""<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>{STYLE}</style></head>
 <body style="margin:0;padding:24px 12px;background:#eef2f1;font-family:Tahoma,Arial,sans-serif;color:#1f2937">
-  <div class="mail" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dbe4e3">
-    <div class="head" style="text-align:center;padding:22px 16px 12px;border-bottom:3px solid #2c9f98">
-      <img src="{LOGO_URL}" alt="SANHA" style="height:68px">
-      <h1 style="margin:8px 0 0;font-size:18px;color:#1f5f5b">SANHA Halal Pakistan</h1>
-    </div>
-    <div class="subject" style="padding:10px 20px;background:#f3f8f7;font-size:13px;color:#475569"><strong>Subject:</strong> {html.escape(SUBJECT)}</div>
-
-    <div class="section ur" dir="rtl" style="{s_ur}">
-      <p>محترم {name}،</p>
-      <p>السلام علیکم۔</p>
-      <p>{ur_line}</p>
-      <p>اگر آپ نے کوئی نیا خام مال شامل کیا ہے، سپلائر یا مینوفیکچرر بدلا ہے، یا آپ کی کسی دستاویز کی میعاد ختم ہونے والی ہے، تو پورٹل پر یہ کام جلد ہو سکتے ہیں:</p>
-      <ul style="margin:6px 0 12px;padding-right:22px">
-        <li>نئے خام مال کی Query دستاویزات کے ساتھ جمع کرائیں</li>
-        <li>پچھلی Queries کی حالت دیکھیں اور منظوریاں ڈاؤن لوڈ کریں</li>
-        <li>حلال سرٹیفکیٹ، ایم ایس ڈی ایس اور اسپیسیفکیشن تازہ رکھیں</li>
-      </ul>
-      {button('پورٹل پر جائیں')}
-      <p>کسی مدد یا سوال کے لیے اس ای میل کا جواب دیں، یا ہماری ایویلیوایشن ٹیم سے {reply} یا ‎+92 21 35295263 پر رابطہ کریں۔</p>
-      <p>SANHA Halal Pakistan پر اعتماد کا شکریہ۔</p>
-      <p>والسلام،<br>شعبہ ایویلیوایشن<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p>
-    </div>
-
-    <div class="section en" dir="ltr" style="{s_en}">
-      <p>Dear {name},</p>
-      <p>Assalam-o-Alaikum.</p>
-      <p>{en_line}</p>
-      <p>If you have introduced new raw materials, changed suppliers or manufacturers, or have documents close to expiry, the portal lets you handle them quickly:</p>
-      <ul style="margin:6px 0 12px;padding-left:22px">
-        <li>Submit a new raw material query with its supporting documents</li>
-        <li>Check the status of earlier queries and download approvals</li>
-        <li>Keep halal certificates, MSDS and specifications up to date</li>
-      </ul>
-      {button('Go to the portal')}
-      <p>If you need help with a submission or have a question about your certification, reply to this email or contact our evaluation team at {reply} or +92 21 35295263.</p>
-      <p>Thank you for your continued trust in SANHA Halal Pakistan.</p>
-      <p>Kind regards,<br>Evaluation Department<br>SANHA Halal Associates Pakistan (Pvt.) Ltd.</p>
-    </div>
-
-    <div class="foot" style="padding:14px 20px 18px;font-size:12px;color:#6b7280;text-align:center;background:#f8fafa;border-top:1px solid #e5e7eb;line-height:1.7">
-      Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan<br>
-      © {year} SANHA Halal Pakistan · آپ کو یہ پیغام اس لیے ملا کہ آپ کی کمپنی کا SANHA پر سرٹیفیکیشن اکاؤنٹ ہے۔<br>
-      You are receiving this message because your company holds a SANHA certification account.
-    </div>
-  </div>
-</body></html>"""
-    return SUBJECT, body
+<div class="mail" style="max-width:640px;margin:0 auto;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #dbe4e3">
+<div class="head" style="text-align:center;padding:22px 16px 12px;border-bottom:3px solid #2c9f98"><img src="{LOGO_URL}" alt="SANHA" style="height:68px">
+<h1 style="margin:8px 0 0;font-size:18px;color:#1f5f5b">SANHA Halal Pakistan</h1></div>
+<div class="subject" style="padding:10px 20px;background:#f3f8f7;font-size:13px;color:#475569"><strong>Subject:</strong> {html.escape(subject_text)}</div>
+<div class="content" style="padding:20px 24px;line-height:1.9;font-size:15px">{content}</div>
+<div class="button" style="text-align:center;margin:6px 0 20px"><a href="{link}" style="background:#2c9f98;color:#ffffff;text-decoration:none;padding:11px 26px;border-radius:8px;display:inline-block">پورٹل پر جائیں / Go to the portal</a></div>
+<div class="foot" style="padding:14px 20px 18px;font-size:12px;color:#6b7280;text-align:center;background:#f8fafa;border-top:1px solid #e5e7eb;line-height:1.7">
+Suite 103, 2nd Floor, Plot 11-C, Lane 9, Zamzama Commercial Lane 5, D.H.A. Phase 5, Karachi, Pakistan<br>
+© {values['year']} SANHA Halal Pakistan · آپ کو یہ پیغام اس لیے ملا کہ آپ کی کمپنی کا SANHA پر سرٹیفیکیشن اکاؤنٹ ہے۔<br>
+You are receiving this message because your company holds a SANHA certification account.</div></div></body></html>"""
+    return subject_text, page
 
 
 def _send(item, settings):
@@ -250,8 +248,8 @@ def save_settings(enabled=0, inactive_days=30, send_day=1, include_never=0, excl
     return overview()
 
 
-@frappe.whitelist()
-def preview(client=None):
+@frappe.whitelist(methods=["GET", "POST"])
+def preview(client=None, body=None, subject=None):
     """The email as a client would see it (first due client, or the one given)."""
     _require_admin()
     settings = _settings()
@@ -260,8 +258,8 @@ def preview(client=None):
     item = next((row for row in pool if row["client"] == client), None) if client else (due[0] if due else (pool[0] if pool else None))
     if not item:
         item = {"client": "", "client_name": "Sample Client (Pvt) Ltd", "last_query": None, "days": None}
-    subject, body = render(item, settings)
-    return {"client": item.get("client"), "client_name": item.get("client_name"), "subject": subject, "html": body}
+    subject_text, page = render(item, settings, body=body, subject=subject)
+    return {"client": item.get("client"), "client_name": item.get("client_name"), "subject": subject_text, "html": page}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -292,3 +290,32 @@ def set_excluded(client, excluded=1):
     _require_admin()
     frappe.db.set_value("Client", client, "no_reminder_email", cint(excluded), update_modified=False)
     return {"client": client, "excluded": cint(excluded)}
+
+
+@frappe.whitelist()
+def email_text():
+    """The text the administrator edits: saved text, or the default when nothing is saved."""
+    _require_admin()
+    settings = _settings()
+    return {"subject": settings.email_subject or SUBJECT, "body": settings.email_body or DEFAULT_BODY,
+            "customised": bool(settings.email_subject or settings.email_body), "placeholders": PLACEHOLDERS}
+
+
+@frappe.whitelist(methods=["POST"])
+def save_email_text(subject=None, body=None, reset=0):
+    """Save the edited subject and body (cleaned), or go back to the original text."""
+    _require_admin()
+    from sanha.api.templates import clean_html, plain_text
+    doc = frappe.get_single(SETTINGS)
+    if cint(reset):
+        doc.email_subject, doc.email_body = "", ""
+    else:
+        if not (subject or "").strip() or not plain_text(body or ""):
+            frappe.throw("Subject and text are required.")
+        unknown = set(re.findall(r"\{(\w+)\}", (subject or "") + (body or ""))) - set(PLACEHOLDERS)
+        if unknown:
+            frappe.throw("Unknown placeholder: " + ", ".join(sorted(unknown)))
+        doc.email_subject = subject.strip()[:250]
+        doc.email_body = clean_html(body)
+    doc.save(ignore_permissions=True)
+    return email_text()

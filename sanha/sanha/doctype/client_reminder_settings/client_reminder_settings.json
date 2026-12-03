@@ -14,7 +14,10 @@
   "portal_link",
   "max_per_run",
   "last_run",
-  "last_run_count"
+  "last_run_count",
+  "text_section",
+  "email_subject",
+  "email_body"
  ],
  "fields": [
   {
@@ -82,11 +85,26 @@
    "fieldtype": "Int",
    "label": "Emails queued in last run",
    "read_only": 1
+  },
+  {
+   "fieldname": "text_section",
+   "fieldtype": "Section Break",
+   "label": "Email text"
+  },
+  {
+   "fieldname": "email_subject",
+   "fieldtype": "Data",
+   "label": "Subject (empty = default)"
+  },
+  {
+   "fieldname": "email_body",
+   "fieldtype": "Long Text",
+   "label": "Body HTML (empty = default)"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-04 00:30:00.000000",
  "modified_by": "Administrator",
  "module": "Sanha",
  "name": "Client Reminder Settings",
