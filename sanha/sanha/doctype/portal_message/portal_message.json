@@ -10,7 +10,9 @@
   "query_reference",
   "message",
   "delivered_at",
-  "read_at"
+  "read_at",
+  "is_system",
+  "subject"
  ],
  "fields": [
   {
@@ -50,9 +52,23 @@
    "fieldtype": "Datetime",
    "label": "Read At",
    "read_only": 1
+  },
+  {
+   "fieldname": "is_system",
+   "fieldtype": "Check",
+   "label": "System notice",
+   "default": "0",
+   "read_only": 1
+  },
+  {
+   "fieldname": "subject",
+   "fieldtype": "Data",
+   "label": "Subject",
+   "read_only": 1
   }
  ],
  "permissions": [],
  "sort_field": "creation",
- "sort_order": "DESC"
+ "sort_order": "DESC",
+ "modified": "2026-12-03 21:00:00.000000"
 }

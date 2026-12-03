@@ -1,0 +1,73 @@
+"""System notices in portal Messages.
+
+Every automated email the system sends about a Query (Frappe Notification, stored as an "Automated Message"
+Communication) is also placed in the recipient's Messages, in a separate read-only conversation "SANHA اطلاعات".
+No user account is created: these messages are marked is_system and grouped under the pseudo contact __system__.
+"""
+import re
+
+import frappe
+
+SYSTEM_CONTACT = "__system__"
+SYSTEM_NAME = "SANHA اطلاعات"
+PORTAL = "https://portal.sanha.org.pk"
+
+
+def _text(value, limit):
+    import html
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]*>", " ", str(value or "")))).strip()[:limit]
+
+
+def from_communication(doc, method=None):
+    """Doc event (Communication after_insert): copy an automated Query email into each recipient's Messages."""
+    if doc.communication_type != "Automated Message" or doc.sent_or_received != "Sent" or doc.reference_doctype != "Query" or not doc.reference_name:
+        return
+    emails = {part.strip().lower() for part in re.split(r"[,;]", doc.recipients or "") if "@" in part}
+    if not emails:
+        return
+    users = frappe.get_all("User", filters={"name": ["in", list(emails)], "enabled": 1}, pluck="name")
+    users += [u for u in frappe.get_all("User", filters={"email": ["in", list(emails)], "enabled": 1}, pluck="name") if u not in users]
+    if not users:
+        return
+    query = frappe.db.get_value("Query", doc.reference_name, ["name", "raw_material", "workflow_state"], as_dict=True) or {}
+    subject = _text(doc.subject, 200)
+    lines = [subject] if subject else []
+    if query:
+        lines.append(f"{query.name} · {_text(query.raw_material, 120)} · حالت / Status: {query.workflow_state}")
+    lines.append(f"{PORTAL}/queries/{doc.reference_name}")
+    message = "\n".join(lines)
+    for user in users:
+        if user in ("Administrator", "Guest"):
+            continue
+        frappe.get_doc({"doctype": "Portal Message", "sender": "Administrator", "recipient": user, "message": message,
+                        "query_reference": doc.reference_name, "is_system": 1, "subject": subject[:140]}).insert(ignore_permissions=True)
+
+
+def unread_count(user):
+    return frappe.db.count("Portal Message", {"recipient": user, "is_system": 1, "read_at": ["is", "not set"]})
+
+
+def contact_row(user):
+    total = frappe.db.count("Portal Message", {"recipient": user, "is_system": 1})
+    if not total:
+        return None
+    last = frappe.db.get_value("Portal Message", {"recipient": user, "is_system": 1}, "creation", order_by="creation desc")
+    recent = frappe.db.sql("SELECT COUNT(name) FROM `tabPortal Message` WHERE recipient=%s AND is_system=1 AND creation >= NOW() - INTERVAL 1 DAY", (user,))[0][0]
+    return {"name": SYSTEM_CONTACT, "full_name": SYSTEM_NAME, "departments": ["System"], "unread": unread_count(user),
+            "last_received_at": str(last) if last else None, "total_messages": total, "new_messages": int(recent), "is_system": 1}
+
+
+def conversation(user):
+    rows = frappe.get_all("Portal Message", filters={"recipient": user, "is_system": 1},
+                          fields=["name", "sender", "recipient", "message", "query_reference", "creation", "delivered_at", "read_at", "subject"],
+                          order_by="creation desc", limit_page_length=200)
+    for row in rows:
+        row.sender = SYSTEM_CONTACT
+        row.is_system = 1
+    return rows[::-1]
+
+
+def mark_read(user):
+    from frappe.utils import now_datetime
+    now = now_datetime()
+    frappe.db.sql("UPDATE `tabPortal Message` SET read_at=%s, delivered_at=COALESCE(delivered_at, %s) WHERE recipient=%s AND is_system=1 AND read_at IS NULL", (now, now, user))

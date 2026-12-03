@@ -34,7 +34,10 @@ def contacts():
     received = {sender: int(count) for sender, count in frappe.db.sql("SELECT sender, COUNT(name) FROM `tabPortal Message` WHERE recipient=%s GROUP BY sender", (user,))}
     sent = {recipient: int(count) for recipient, count in frappe.db.sql("SELECT recipient, COUNT(name) FROM `tabPortal Message` WHERE sender=%s GROUP BY recipient", (user,))}
     recent = {sender: int(count) for sender, count in frappe.db.sql("SELECT sender, COUNT(name) FROM `tabPortal Message` WHERE recipient=%s AND creation >= NOW() - INTERVAL 1 DAY GROUP BY sender", (user,))}
-    return [{**row, "departments": sorted(STAFF.intersection(frappe.get_roles(row.name))) or ["Client"], "unread": unread.get(row.name, 0), "last_received_at": last.get(row.name), "total_messages": received.get(row.name, 0) + sent.get(row.name, 0), "new_messages": recent.get(row.name, 0)} for row in rows if allowed_contact(user, row.name)]
+    people = [{**row, "departments": sorted(STAFF.intersection(frappe.get_roles(row.name))) or ["Client"], "unread": unread.get(row.name, 0), "last_received_at": last.get(row.name), "total_messages": received.get(row.name, 0) + sent.get(row.name, 0), "new_messages": recent.get(row.name, 0)} for row in rows if allowed_contact(user, row.name)]
+    from sanha.api import system_messages
+    notices = system_messages.contact_row(user)
+    return ([notices] if notices else []) + people
 
 
 def check_query(query, user):
@@ -111,6 +114,9 @@ def query_timeline(contact, query):
 @frappe.whitelist()
 def conversation(contact):
     user = frappe.session.user
+    from sanha.api import system_messages
+    if contact == system_messages.SYSTEM_CONTACT:
+        return system_messages.conversation(user)
     if not allowed_contact(user, contact):
         frappe.throw("Contact is not allowed.", frappe.PermissionError)
     rows = frappe.get_all("Portal Message", filters={"sender": ["in", [user, contact]], "recipient": ["in", [user, contact]]}, fields=["name", "sender", "recipient", "message", "query_reference", "creation", "delivered_at", "read_at"], order_by="creation desc", limit_page_length=100)
@@ -164,8 +170,12 @@ def unread_summary():
         frappe.throw("Messaging is not available for this account.", frappe.PermissionError)
     now = now_datetime()
     frappe.db.sql("UPDATE `tabPortal Message` SET delivered_at=%s WHERE recipient=%s AND delivered_at IS NULL", (now, user))
-    rows = frappe.db.sql("SELECT sender, COUNT(name) FROM `tabPortal Message` WHERE recipient=%s AND read_at IS NULL GROUP BY sender", (user,))
+    rows = frappe.db.sql("SELECT sender, COUNT(name) FROM `tabPortal Message` WHERE recipient=%s AND read_at IS NULL AND IFNULL(is_system, 0)=0 GROUP BY sender", (user,))
     by_contact = {sender: int(count) for sender, count in rows if allowed_contact(user, sender)}
+    from sanha.api import system_messages
+    notices = system_messages.unread_count(user)
+    if notices:
+        by_contact[system_messages.SYSTEM_CONTACT] = notices
     return {"total": sum(by_contact.values()), "by_contact": by_contact}
 
 
@@ -173,6 +183,10 @@ def unread_summary():
 def mark_read(contact):
     """Mark messages from this contact to the signed-in user as read."""
     user = frappe.session.user
+    from sanha.api import system_messages
+    if contact == system_messages.SYSTEM_CONTACT:
+        system_messages.mark_read(user)
+        return True
     if not allowed_contact(user, contact):
         frappe.throw("Contact is not allowed.", frappe.PermissionError)
     now = now_datetime()
