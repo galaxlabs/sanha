@@ -137,7 +137,7 @@ Return compact JSON: {"material_type": text, "summary": text, "halal_points": te
 - summary (<= 900 characters): what the material is, how it is made, and what SANHA decided before and why, naming the Query IDs. If the material can be made by more than one route (for example synthetic, fermentation, animal or plant extraction), name the routes as general industrial knowledge and say which route the evidence shows for each Query.
 - halal_points (<= 700 characters): the halal-critical points staff should check next time for THIS material (origin route, animal or alcohol involvement, processing aids, carriers, coatings, the documents that settled it before), each tied to the evidence or marked as general industrial knowledge.
 - past_requests (<= 700 characters): ONLY requests and replies that appear in the conversation items. For each one give the Query ID, who asked whom (roles) and what, and what was answered, staying close to the original words. A workflow state change, an approval, or a remark such as "from synthetic source" is NOT a request. Do not assume that documents were requested because they exist on the Query. If no conversation item contains a request, return exactly: "ریکارڈ میں کوئی درخواست نہیں" and nothing else.
-- material_type: the exact type or grade if the evidence shows it (for example PET, PP, glass, sodium caseinate), otherwise an empty string.
+- material_type: the CATEGORY or GRADE of the material in a few words, never its own product or trade name. Examples: "Pak pure desi ghee" -> "ghee (milk fat)"; "Spout Orange" -> "PP plastic"; "Glycerine (Vegetable)" -> "vegetable glycerin, food grade"; "BOPP Film" -> "BOPP film (polypropylene)". Use the evidence; if the category is not clear, return an empty string.
 Use only the supplied evidence and the existing approved memory. Mark general industrial knowledge with "عام صنعتی علم:". Never invent decisions, requests, replies or sources."""
 
 
@@ -182,7 +182,7 @@ def _draft(key, material, docs, fresh=False):
     entry = draft or frappe.new_doc("Material Memory")
     entry.material = (material or "").strip()[:140]
     entry.material_key = key
-    entry.material_type = str(parsed.get("material_type") or "")[:140]
+    entry.material_type = _clean_type(parsed.get("material_type"), material)
     entry.summary = str(parsed.get("summary") or "")[:2000]
     entry.halal_points = str(parsed.get("halal_points") or "")[:1600]
     entry.past_requests = str(parsed.get("past_requests") or "")[:1600]
@@ -206,6 +206,18 @@ def _checked_requests(value, talk):
     if value != NONE_REQUESTED and value.endswith(NONE_REQUESTED):
         value = value[: -len(NONE_REQUESTED)].rstrip(" ۔.")
     return value or NONE_REQUESTED
+
+
+def _clean_type(value, material):
+    """Drop a type that only repeats the material's own name (e.g. "Pak pure desi ghee" for "Pak pure desi ghee")."""
+    value = re.sub(r"\s+", " ", str(value or "")).strip()[:140]
+    if not value:
+        return ""
+    words = lambda text: [w for w in re.findall(r"\w+", (text or "").lower()) if w not in COMMON]
+    own, given = words(material), words(value)
+    if not given or given == own or (len(given) >= 2 and all(w in own for w in given)):
+        return ""
+    return value
 
 
 def _decided_queries_for(key, limit=MAX_QUERIES_PER_DRAFT):
