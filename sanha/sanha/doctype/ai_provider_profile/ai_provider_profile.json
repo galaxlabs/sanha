@@ -21,7 +21,8 @@
   "api_key",
   "credential_revision",
   "last_test_status",
-  "last_tested"
+  "last_tested",
+  "agents"
  ],
  "fields": [
   {
@@ -40,12 +41,12 @@
    "reqd": 1
   },
   {
-   "fieldname":"provider_region",
-   "fieldtype":"Select",
-   "label":"Qwen API Region",
-   "options":"International\nChina",
-   "default":"International",
-   "depends_on":"eval:doc.provider === 'Qwen'"
+   "fieldname": "provider_region",
+   "fieldtype": "Select",
+   "label": "Qwen API Region",
+   "options": "International\nChina",
+   "default": "International",
+   "depends_on": "eval:doc.provider === 'Qwen'"
   },
   {
    "fieldname": "model",
@@ -131,10 +132,16 @@
   {
    "fieldname": "column_break_juui",
    "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "agents",
+   "fieldtype": "Small Text",
+   "label": "Agents (empty = all)",
+   "description": "Comma list: review, assistant, memory, vision, chat"
   }
  ],
  "links": [],
- "modified": "2026-11-06 23:41:48.113506",
+ "modified": "2026-12-04 03:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sanha",
  "name": "AI Provider Profile",

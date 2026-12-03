@@ -9,8 +9,8 @@ import requests
 from frappe.utils import cint, now, today
 
 PROVIDERS = {"OpenAI", "Claude", "Gemini", "DeepSeek", "Qwen"}
-EDITABLE = {"title", "provider", "provider_region", "model", "api_key", "enabled", "use_for_text", "use_for_vision", "priority", "max_output_tokens", "daily_token_budget"}
-SAFE_FIELDS = ["name", "title", "provider", "provider_region", "model", "enabled", "use_for_text", "use_for_vision", "priority", "max_output_tokens", "daily_token_budget", "credential_revision", "legacy_imported", "setup_note", "last_test_status", "last_tested"]
+EDITABLE = {"title", "provider", "provider_region", "model", "api_key", "enabled", "use_for_text", "use_for_vision", "priority", "max_output_tokens", "daily_token_budget", "agents"}
+SAFE_FIELDS = ["name", "title", "provider", "provider_region", "model", "enabled", "use_for_text", "use_for_vision", "priority", "max_output_tokens", "daily_token_budget", "agents", "credential_revision", "legacy_imported", "setup_note", "last_test_status", "last_tested"]
 
 
 class ProviderError(Exception):
@@ -48,6 +48,27 @@ def validate_model(provider, model):
         frappe.throw("Choose a model ID belonging to the selected provider. GPT models cannot be used with Claude.")
 
 
+# The agents of the portal and the AI tasks each one sends. A connection can be given to some agents only.
+AGENTS = {
+    "review": "AI review of a Query",
+    "assistant": "In-Query assistant",
+    "memory": "Material memory (the teacher)",
+    "vision": "Reading documents (PDF and images)",
+    "chat": "General chat and summaries",
+}
+AGENT_OF_TASK = {"review": "review", "query_assistant": "assistant", "query_assistant_search": "assistant",
+                 "material_memory": "memory", "vision": "vision", "chat": "chat", "knowledge_summary": "chat"}
+
+
+def agent_of(task):
+    return AGENT_OF_TASK.get(task or "review", "chat")
+
+
+def profile_agents(doc):
+    """Agents a connection serves; empty means every agent its text/vision switches allow."""
+    return {a.strip() for a in (doc.get("agents") or "").split(",") if a.strip() in AGENTS}
+
+
 def profiles_available():
     return bool(frappe.db.exists("DocType", "AI Provider Profile"))
 
@@ -67,7 +88,12 @@ def ready_profiles(task="review"):
                 result.append(doc)
         except Exception:
             continue
-    return result
+    # Connections chosen for this agent come first (in priority order); the rest stay as fallback.
+    agent = agent_of(task)
+    chosen = [doc for doc in result if agent in profile_agents(doc)]
+    general = [doc for doc in result if not profile_agents(doc)]
+    others = [doc for doc in result if doc not in chosen and doc not in general]
+    return chosen + general + others
 
 
 def routing_signature(task=None):
@@ -76,7 +102,7 @@ def routing_signature(task=None):
     filters = {"enabled": 1}
     if task:
         filters["use_for_vision" if task == "vision" else "use_for_text"] = 1
-    rows = frappe.get_all("AI Provider Profile", filters=filters, fields=["name", "provider", "provider_region", "model", "enabled", "use_for_text", "use_for_vision", "priority", "max_output_tokens", "credential_revision"], order_by="name asc", limit_page_length=0)
+    rows = frappe.get_all("AI Provider Profile", filters=filters, fields=["name", "provider", "provider_region", "model", "enabled", "use_for_text", "use_for_vision", "priority", "max_output_tokens", "credential_revision", "agents"], order_by="name asc", limit_page_length=0)
     return hashlib.sha256(json.dumps(rows, default=str, sort_keys=True).encode()).hexdigest()
 
 
@@ -109,6 +135,13 @@ def save_profile(data, name=None):
     if not isinstance(data, dict) or set(data) - EDITABLE:
         frappe.throw("Unsupported provider fields.")
     doc = frappe.get_doc("AI Provider Profile", name) if name else frappe.new_doc("AI Provider Profile")
+    if "agents" in data:
+        chosen = data.get("agents") or []
+        chosen = chosen.split(",") if isinstance(chosen, str) else list(chosen)
+        unknown = {a.strip() for a in chosen if a.strip()} - set(AGENTS)
+        if unknown:
+            frappe.throw("Unknown agent: " + ", ".join(sorted(unknown)))
+        data["agents"] = ",".join(a for a in AGENTS if a in {c.strip() for c in chosen})
     for field, value in data.items():
         if field == "api_key":
             if value is not None and not isinstance(value, str): frappe.throw("API key must be text.")
@@ -359,3 +392,24 @@ def call(messages, task="review", reference=None):
             if entry: finish(entry, "Unknown")
             failures.append("provider_request_failed")
     raise ProviderError("; ".join(dict.fromkeys(failures)) or "providers_unavailable")
+
+
+@frappe.whitelist()
+def agent_usage():
+    """Today's tokens and calls per agent, and which connection each agent uses first."""
+    require_admin()
+    rows = frappe.db.sql("""SELECT task, profile, COALESCE(SUM(total_tokens),0) AS tokens, COUNT(*) AS calls
+                            FROM `tabAI Usage Log` WHERE usage_date=%s GROUP BY task, profile""", (today(),), as_dict=True)
+    titles = dict(frappe.get_all("AI Provider Profile", fields=["name", "title"], as_list=True, limit_page_length=0))
+    usage = {key: {"agent": key, "label": label, "tokens": 0, "calls": 0, "by_connection": {}} for key, label in AGENTS.items()}
+    for row in rows:
+        item = usage[agent_of(row.task)]
+        item["tokens"] += cint(row.tokens)
+        item["calls"] += cint(row.calls)
+        title = titles.get(row.profile, row.profile)
+        item["by_connection"][title] = item["by_connection"].get(title, 0) + cint(row.tokens)
+    for key, item in usage.items():
+        first = ready_profiles("vision" if key == "vision" else {"review": "review", "assistant": "query_assistant", "memory": "material_memory", "chat": "chat"}[key])
+        item["first_connection"] = first[0].title if first else None
+        item["fallbacks"] = [doc.title for doc in first[1:3]]
+    return list(usage.values())
