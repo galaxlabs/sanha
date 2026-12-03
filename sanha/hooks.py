@@ -288,6 +288,9 @@ fixtures = [
 # }
 # Include API endpoints
 doc_events = {
+    "Communication": {
+        "after_insert": "sanha.api.mailbox.auto_link"
+    },
     "Query": {
         "validate": "sanha.dup_register.validate_query",
         "on_update": ["sanha.api.review_cache.schedule_review", "sanha.api.material_memory.on_query_update"]

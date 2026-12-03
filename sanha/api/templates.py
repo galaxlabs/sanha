@@ -203,7 +203,7 @@ def _addresses(value):
 
 
 @frappe.whitelist(methods=["POST"])
-def send_email(recipients, subject, body, query=None, client=None, cc=None, template=None, is_html=0):
+def send_email(recipients, subject, body, query=None, client=None, cc=None, template=None, is_html=0, reply_to_message=None):
     """Send one email from the portal. It is stored on the Query (or Client) and shown in its history and the email log."""
     _require_staff()
     to, copy = _addresses(recipients), _addresses(cc) if cc else []
@@ -216,6 +216,11 @@ def send_email(recipients, subject, body, query=None, client=None, cc=None, temp
         frappe.throw("Subject and text are required.")
     if re.search(r"\{(\w+)\}", subject + body):
         frappe.throw("Some placeholders are still unfilled: " + ", ".join(sorted(set(re.findall(r"\{(\w+)\}", subject + body)))))
+    original = None
+    if reply_to_message:
+        original = frappe.db.get_value("Communication", reply_to_message, ["name", "reference_doctype", "reference_name"], as_dict=True)
+        if original and not query and original.reference_doctype == "Query":
+            query = original.reference_name
     if query:
         frappe.get_doc("Query", query).check_permission("read")
     doctype, name = ("Query", query) if query else (("Client", client) if client and frappe.db.exists("Client", client) else (None, None))
@@ -223,6 +228,10 @@ def send_email(recipients, subject, body, query=None, client=None, cc=None, temp
     result = make(doctype=doctype, name=name, content=email_html(body, is_html), subject=subject.strip()[:250],
                   recipients=", ".join(to), cc=", ".join(copy) or None, send_email=True, communication_medium="Email",
                   sender_full_name=frappe.db.get_value("User", frappe.session.user, "full_name"), print_letterhead=False)
+    new_name = result.get("name") if isinstance(result, dict) else None
+    if original and new_name:
+        # Keep the conversation together: the reply points at the email it answers.
+        frappe.db.set_value("Communication", new_name, "in_reply_to", original.name, update_modified=False)
     if doctype == "Query":
         frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": "Query", "reference_name": query,
                         "content": frappe.utils.escape_html(f"Email sent from the portal: \"{subject.strip()[:200]}\" to {', '.join(to)}")}).insert(ignore_permissions=True)
