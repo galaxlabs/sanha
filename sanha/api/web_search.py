@@ -70,6 +70,9 @@ def available():
     return bool(cint(config.get("web_search_enabled")) and _api_key(config))
 
 
+STOP_WORDS = {"what", "with", "from", "that", "this", "does", "have", "used", "made", "same", "halal", "about", "which", "there", "their", "into", "also"}
+
+
 def _redact(text, doc):
     """Remove client, manufacturer and supplier names: only the material and the question topic are searched."""
     for name in (doc.get("client_name"), doc.get("manufacturer"), doc.get("supplier")):
@@ -79,7 +82,7 @@ def _redact(text, doc):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def search_for_query(doc, question, max_results=5):
+def search_for_query(doc, question, max_results=5, search_text=None):
     """Returns (results, status). Each result: id W1.., title, url, content. Never raises for provider problems."""
     config = _config()
     if not cint(config.get("web_search_enabled")):
@@ -90,7 +93,7 @@ def search_for_query(doc, question, max_results=5):
     limit = cint(config.get("web_search_daily_limit") or 50)
     if _used_today() >= limit:
         return [], "daily_limit_reached"
-    text = _redact(f"{doc.raw_material or ''} {question or ''}", doc)[:350]
+    text = _redact(search_text or f"{doc.raw_material or ''} {question or ''}", doc)[:350]
     if len(text) < 3:
         return [], "nothing_to_search"
     try:
@@ -110,4 +113,9 @@ def search_for_query(doc, question, max_results=5):
         results.append({"id": f"W{len(results) + 1}", "kind": "web", "title": str(row.get("title") or url)[:200], "url": url,
                         "text": str(row.get("content") or "")[:1500],
                         "scope": "Public web page found by search; unverified, not evidence about this supplier's product."})
-    return results, "retrieved" if results else "no_results"
+    words = {w.lower() for w in re.findall(r"[A-Za-z]{4,}", text)} - STOP_WORDS
+    if words:
+        results = [r for r in results if any(w in (r["title"] + " " + r["text"]).lower() for w in words)]
+        for index, row in enumerate(results):
+            row["id"] = f"W{index + 1}"
+    return results, "retrieved" if results else "no_relevant_results"

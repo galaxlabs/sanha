@@ -19,6 +19,28 @@ REFUSAL = ("معذرت، یہ اسسٹنٹ صرف اسی Query کی حلال ج�
            "کوڈ لکھنا، تصویر، ویڈیو یا آواز بنانا یا ان کی نقل کرنا اس کے دائرے میں نہیں۔")
 
 
+MODEL_REFUSAL = re.compile(r"جواب نہیں دے سکتا|صرف (?:اسی|موجودہ) (?:Query|کوئری)|دائرے (?:میں|سے) (?:نہیں|باہر)|can(?:not|'t) (?:answer|help)|only answer questions", re.IGNORECASE)
+URDU_LETTERS = re.compile(r"[\u0600-\u06FF]")
+
+
+def _search_text(doc, question):
+    """A short English web search phrase for the question and this material (company names are removed later)."""
+    material = (doc.raw_material or "").strip()
+    if not URDU_LETTERS.search(question or ""):
+        return f"{material} {question}"[:300]
+    from sanha.api.chat import _call_llm
+    prompt = [{"role": "system", "content": "Turn the staff question into ONE short English web search query (at most 12 words) about the raw material. Translate Urdu and Roman Urdu terms (ملک فیٹ = milk fat, بالائی = cream). No company names. Reply with the query only."},
+              {"role": "user", "content": f"Raw material: {material}\nQuestion: {question}"}]
+    try:
+        reply = str(_call_llm(frappe.get_single("AI Agent Config").as_dict(), prompt, purpose="query_assistant_search", reference=doc.name) or "")
+    except Exception:
+        reply = ""
+    reply = re.sub(r"[\"\n]+", " ", reply).strip()
+    if not reply or reply.startswith("AI provider unavailable") or URDU_LETTERS.search(reply):
+        return material
+    return reply[:200]
+
+
 def _require_assistant_user():
     user = frappe.session.user
     if user != "Administrator" and not (ASSISTANT_ROLES & set(frappe.get_roles(user))):
@@ -40,10 +62,13 @@ def _saved_review(query):
 
 
 def _history(query, limit=6):
-    rows = frappe.get_all("Query Assistant Message", filters={"query": query}, fields=["question", "answer"],
+    rows = frappe.get_all("Query Assistant Message", filters={"query": query, "refused": 0}, fields=["question", "answer"],
                           order_by="creation desc", limit_page_length=limit)
     messages = []
     for row in reversed(rows):
+        # Older refusals were saved before they were flagged; leave them out too.
+        if MODEL_REFUSAL.search(row.answer or "") and len(row.answer or "") < 400:
+            continue
         messages.append({"role": "user", "content": row.question})
         messages.append({"role": "assistant", "content": row.answer})
     return messages
@@ -72,8 +97,7 @@ def _context(doc, message):
 
 
 INSTRUCTION = """You are the SANHA in-Query assistant for SANHA staff (Evaluation, Shariah Board, Admin). Answer in Urdu.
-Scope: only the halal evaluation of THIS Query: its material, components, documents, sources, processing, the related SANHA policies, approved knowledge sources, E-Numbers, public chemistry, earlier decisions and team comments in the supplied context.
-Refuse anything else politely in one sentence, including writing code, creating or editing images, video, audio or voice, imitating a voice, or any task unrelated to this Query.
+Scope: helping staff evaluate THIS Query. In scope (answer these): the material and anything about what it is, its synonyms and Urdu/English names, ingredients, composition, how it is made, raw-material origin (animal, plant, synthetic, microbial), processing aids, food science and chemistry terms that help judge it, its documents, the related SANHA policies, approved knowledge sources, E-Numbers, earlier decisions and team comments. Example: on a butter Query, "is milk fat the same as cream (بالائی)?" is in scope and must be answered. Staff may write Urdu or Roman Urdu for English terms (ملک فیٹ = milk fat, بالائی = cream, جیلاٹن = gelatin); understand them. When in doubt, answer. Refuse, in one polite sentence, ONLY clearly unrelated tasks: writing code, creating or editing images, video, audio or voice, imitating a voice, or topics with no link to evaluating this material.
 Rules:
 - Use only the supplied context and the conversation. Name the source of each fact (document row, saved review, team comment, SANHA policy, knowledge source title, E-Number code, PubChem).
 - When you add general industrial or chemical knowledge that no supplied source confirms, start that part with "عام صنعتی علم:" and never present it as evidence about this supplier's product.
@@ -103,7 +127,7 @@ def ask(query, message, web=0):
         web_status = None
         if frappe.utils.cint(web):
             from sanha.api.web_search import search_for_query
-            context["web_results"], web_status = search_for_query(doc, text)
+            context["web_results"], web_status = search_for_query(doc, text, search_text=_search_text(doc, text))
             context["web_search_status"] = web_status
         messages = [{"role": "system", "content": INSTRUCTION + json.dumps(context, ensure_ascii=False, default=str)[:60000]}]
         messages += _history(doc.name)
@@ -111,7 +135,7 @@ def ask(query, message, web=0):
         config = frappe.get_single("AI Agent Config").as_dict()
         answer = str(_call_llm(config, messages, purpose="query_assistant", reference=doc.name) or "").strip()
         provider = getattr(frappe.local, "ai_last_call", None)
-        refused = False
+        refused = bool(MODEL_REFUSAL.search(answer)) and len(answer) < 400
         sources = ([{"kind": "policy", "title": p["title"]} for p in context["sanha_policies"]]
                    + [{"kind": "knowledge", "title": k.get("title"), "url": k.get("url")} for k in context["knowledge_sources"]]
                    + [{"kind": "e_number", "title": e.get("code")} for e in context["e_numbers"]]
@@ -119,6 +143,8 @@ def ask(query, message, web=0):
                    + [{"kind": "team_comment", "title": t["title"]} for t in context["team_comments"]]
                    + [{"kind": "material_memory", "title": m["title"]} for m in context["material_memory"]]
                    + [{"kind": "web", "title": w["title"], "url": w["url"]} for w in context.get("web_results", [])])
+    if refused:
+        sources = []
     saved = frappe.get_doc({"doctype": "Query Assistant Message", "query": doc.name, "user": user,
                             "question": text, "answer": answer, "refused": 1 if refused else 0,
                             "sources": json.dumps(sources, ensure_ascii=False, default=str)[:20000],
