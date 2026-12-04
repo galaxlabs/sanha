@@ -4,8 +4,8 @@ import re
 import frappe
 
 PORTAL = "https://portal.sanha.org.pk"
-SUBJECT_LABELS = {"Approved": "✅ Approved / منظور", "Halal": "✅ Approved / منظور", "Returned": "↩️ Returned / واپس، درستی درکار",
-                  "Rejected": "❌ Not approved / مسترد", "Haram": "❌ Not approved / مسترد", "Doubtful": "⚠️ Clarification needed / وضاحت درکار"}
+SUBJECT_LABELS = {"Approved": "Approved", "Halal": "Approved", "Returned": "Returned - correction needed",
+                  "Rejected": "Not approved", "Haram": "Not approved", "Doubtful": "Clarification needed"}
 
 
 def get_context(context):
@@ -15,7 +15,7 @@ def get_context(context):
 		return
 	client = doc.get("client_name")
 	context["client_title"] = (frappe.db.get_value("Client", client, "client_name") if client and frappe.db.exists("Client", client) else client) or "Client"
-	context["status_subject"] = SUBJECT_LABELS.get(doc.get("workflow_state"), "📢 " + str(doc.get("workflow_state") or ""))
+	context["status_subject"] = SUBJECT_LABELS.get(doc.get("workflow_state"), str(doc.get("workflow_state") or "Status update"))
 	context["portal_link"] = f"{PORTAL}/queries/{doc.get('name')}"
 	# Latest comment written by SANHA staff (not by the client) on this Query.
 	from sanha.api.messaging import is_staff
