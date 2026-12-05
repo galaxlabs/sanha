@@ -468,12 +468,6 @@ def collect_review(doc, config, language="ur"):
                 for i, row in enumerate(_e_number_context(" ".join(str(doc.get(f) or "") for f in ("raw_material", "manufacturer", "supplier"))))]
     component_refs = component_references(components)
     policies = policy_references()
-    told = frappe.get_all("Portal Message", filters={"query_reference": doc.name, "is_system": 1, "message": ["like", "%Client AI check (shown to the client)%"]},
-                          fields=["message", "creation"], order_by="creation desc", limit_page_length=1)
-    client_told = [{"id": "A1", "kind": "client_ai_guidance", "query": doc.name, "title": "What the client AI check told the client",
-                    "scope": "What the CLIENT was told by the portal AI before submitting; not evidence, not a SANHA decision.",
-                    "text": told[0].message[:3000]}] if told else []
-    team = team + client_told
     result["research_sources"] = [metadata] + historical + public + declared + knowledge + enumbers + component_refs + policies + team + memory
     prompt_sources = []
     chars = 0
@@ -494,7 +488,6 @@ def collect_review(doc, config, language="ur"):
     instruction += """ S references are SANHA's own written policies. They are binding institutional rules: apply them, cite them, and never contradict them. When a policy says which documents are acceptable for a kind of material, follow it."""
     instruction += """ T references are comments by SANHA's own Evaluation and Shariah Board staff, on this Query (this_query true) and on earlier decided Queries for similar materials. Consider them first: build on their answers, say when you agree, and point out new evidence that changes them. They are internal expert input, not supplier evidence."""
     instruction += """ Material type and grade: identify the exact type or grade of the material (for example PET, PP, PVC or polyamide when the material is a polymer; the specific emulsifier, flavour carrier or E-number when the material is an additive). Monomers, additives, catalysts and processing aids differ by type, so give the general industrial and chemical knowledge for that exact type, starting with \"عام صنعتی علم:\", and ask for the type or grade when the documents do not state it."""
-    instruction += """ A1, if present, is what the portal AI told the CLIENT before submission (outlook, documents it advised). Say in one sentence where your view agrees or differs, so staff and client hear the same thing; it is not evidence."""
     instruction += """ Y references are SANHA's approved material memory: what SANHA learned from its own earlier decisions and staff comments on the same material. Use them as the institution's experience, name the Queries they were learned from, and say when this Query differs. They are not evidence about this supplier's product."""
     instruction += """ Urdu writing rule: in every Urdu sentence, write common English words in Urdu spelling (for example: پیٹ بوتل، حلال سرٹیفکیٹ، ایم ایس ڈی ایس، ڈیٹا شیٹ، مینوفیکچرر، سپلائر). Keep in English only scientific names, chemical formulas, codes (RA-0786, E-numbers, document IDs such as D2:P1), and company names exactly as written in the documents."""
     from sanha.api.ai_terms import glossary_instruction

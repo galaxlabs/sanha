@@ -182,32 +182,6 @@ def status(token):
     return state
 
 
-OUTLOOK_LABELS = {"looks_complete": "Looks complete", "may_need_more": "May need more", "likely_return": "Likely to be returned"}
-STAFF_MARK = "Client AI check (shown to the client)"
-
-
-def summary_for_staff(doc):
-    """Plain text of what the AI check showed the client for the documents as submitted, or None if it never ran on them."""
-    check = frappe.cache().get_value(_key(doc))
-    if not check or check.get("status") != "complete":
-        return None
-    outlook = check.get("outlook")
-    lines = [f"{STAFF_MARK}, {str(check.get('checked_at') or '')[:16]}: {OUTLOOK_LABELS.get(outlook, outlook or '-')}."]
-    if check.get("summary"):
-        lines.append(check["summary"])
-    lines += [f"- {f['text']}" for f in check.get("findings") or [] if f.get("kind") in ("problem", "date")]
-    lines += [f"- {text}" for text in check.get("date_facts") or []]
-    needed = [d["document"] for d in check.get("documents_needed") or [] if not d.get("attached")]
-    if needed:
-        lines.append("Documents the client was told it may need: " + "; ".join(needed) + ".")
-    asked = [f"{r['item']} (from {r['ask_from']})" for r in check.get("request_items") or []]
-    if asked:
-        lines.append("Client was advised to obtain: " + "; ".join(asked) + ".")
-    if outlook in ("may_need_more", "likely_return"):
-        lines.append("The client submitted after this warning (Save and Submit).")
-    return "\n".join(lines)[:3000]
-
-
 def _client_display(doc):
     client = doc.get("client_name")
     return (frappe.db.get_value("Client", client, "client_name") if client and frappe.db.exists("Client", client) else client) or ""

@@ -76,39 +76,9 @@ def mark_read(user):
 TEAM_ROLES = ("Admin", "Evaluation")
 
 
-def _team(roles):
-    users = frappe.get_all("Has Role", filters={"parenttype": "User", "role": ["in", list(roles)]}, pluck="parent")
-    return [u for u in frappe.get_all("User", filters={"name": ["in", list(set(users))], "enabled": 1, "user_type": "System User"}, pluck="name")
-            if u not in ("Administrator", "Guest")]
-
-
-def _client_told(doc):
-    try:
-        from sanha.api.client_check import summary_for_staff
-        return summary_for_staff(doc)
-    except Exception:
-        frappe.log_error(title="Client AI check summary failed", message=frappe.get_traceback())
-        return None
-
-
-def _notify(users, subject, message, doc):
-    for user in users:
-        frappe.get_doc({"doctype": "Portal Message", "sender": "Administrator", "recipient": user, "message": message,
-                        "query_reference": doc.name, "is_system": 1, "subject": subject[:140]}).insert(ignore_permissions=True)
-
-
 def on_query_update(doc, method=None):
-    """Doc event (Query on_update): when a client submits a Query, tell Admin and Evaluation in Messages (no email), with what
-    the client AI check had told the client; when it goes to the Shariah Board, tell SB members the same."""
-    if not doc.has_value_changed("workflow_state"):
-        return
-    told = _client_told(doc) if doc.workflow_state in ("Submitted", "Submitted to SB") else None
-    if doc.workflow_state == "Submitted to SB":
-        if told:
-            subject = f"🤖 Client AI check / کلائنٹ کو AI کی رہنمائی: {doc.name} – {_text(doc.raw_material, 100)}"
-            _notify(_team(["SB User"]), subject, "\n".join([subject, told, f"{PORTAL}/queries/{doc.name}"]), doc)
-        return
-    if doc.workflow_state != "Submitted":
+    """Doc event (Query on_update): when a client submits a Query, tell Admin and Evaluation in Messages (no email)."""
+    if doc.workflow_state != "Submitted" or not doc.has_value_changed("workflow_state"):
         return
     users = frappe.get_all("Has Role", filters={"parenttype": "User", "role": ["in", list(TEAM_ROLES)]}, pluck="parent")
     users = frappe.get_all("User", filters={"name": ["in", list(set(users))], "enabled": 1, "user_type": "System User"}, pluck="name")
@@ -116,7 +86,7 @@ def on_query_update(doc, method=None):
     client_title = (frappe.db.get_value("Client", client, "client_name") if client and frappe.db.exists("Client", client) else client) or ""
     subject = f"📥 New query / نئی Query: {doc.name} – {_text(doc.raw_material, 120)}"
     message = "\n".join([subject, f"Client / کلائنٹ: {client_title} · Manufacturer: {_text(doc.manufacturer, 120) or '—'}",
-                         *([told] if told else []), f"{PORTAL}/queries/{doc.name}"])
+                         f"{PORTAL}/queries/{doc.name}"])
     for user in users:
         if user in ("Administrator", "Guest"):
             continue
