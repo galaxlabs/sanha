@@ -182,6 +182,27 @@ def status(token):
     return state
 
 
+OUTLOOK_LABELS = {"looks_complete": "Looks complete", "may_need_more": "May need more", "likely_return": "Likely to be returned"}
+
+
+def told_client(doc):
+    """What the portal AI showed the client for the documents as they are now, as lines for staff; None if it never ran on them."""
+    check = frappe.cache().get_value(_key(doc))
+    if not check or check.get("status") != "complete":
+        return None
+    outlook = check.get("outlook")
+    needed = [d["document"] for d in check.get("documents_needed") or [] if not d.get("attached")]
+    return {
+        "checked_at": str(check.get("checked_at") or "")[:16],
+        "outlook": outlook, "outlook_label": OUTLOOK_LABELS.get(outlook, outlook or ""),
+        "summary": check.get("summary") or "",
+        "problems": [f["text"] for f in check.get("findings") or [] if f.get("kind") in ("problem", "date")] + list(check.get("date_facts") or []),
+        "documents_needed": needed,
+        "asked_to_obtain": [f"{r['item']} (from the {r['ask_from']})" for r in check.get("request_items") or []],
+        "submitted_after_warning": outlook in ("may_need_more", "likely_return"),
+    }
+
+
 def _client_display(doc):
     client = doc.get("client_name")
     return (frappe.db.get_value("Client", client, "client_name") if client and frappe.db.exists("Client", client) else client) or ""
