@@ -66,6 +66,10 @@ class Client(Document):
         # Ensure permissions exist (safe to call repeatedly)
         self.ensure_user_permissions(email)
 
+        # The portal login name, shown on the client record.
+        if self.get("username") != user.name:
+            self.db_set("username", user.name, update_modified=False)
+
     def get_or_create_user(self, email: str):
         """Create or reuse User doc by email (User.name)."""
         if frappe.db.exists("User", email):

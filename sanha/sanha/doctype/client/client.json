@@ -15,6 +15,7 @@
   "telephone",
   "column_break_drdy",
   "email",
+  "username",
   "business_name",
   "column_break_yoao",
   "client_code",
@@ -268,6 +269,14 @@
    "fieldtype": "Date",
    "label": "Last monthly email",
    "read_only": 1
+  },
+  {
+   "fieldname": "username",
+   "fieldtype": "Data",
+   "label": "Username",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Portal login name (the client's email); set automatically."
   }
  ],
  "hide_toolbar": 1,
@@ -278,7 +287,7 @@
    "link_fieldname": "client_name"
   }
  ],
- "modified": "2026-12-03 12:00:00.000000",
+ "modified": "2026-12-05 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sanha",
  "name": "Client",
