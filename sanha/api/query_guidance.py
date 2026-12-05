@@ -3,12 +3,45 @@
 Rule-based (no AI): the documents each Query Type needs are set by SANHA administrators in Settings > Query Types.
 """
 import json
+import re
 
 import frappe
 from frappe.utils import add_days, getdate, nowdate
 
 ADMIN_ROLES = {"Admin", "System Manager", "Administrator"}
 SOON_DAYS = 30
+NAME_LIMITS = {"raw_material": 80, "manufacturer": 70, "supplier": 70}
+ADDRESS_WORDS = re.compile(r"\b(road|rd|street|st|avenue|plot|floor|suite|block|sector|phase|zone|estate|industrial area|p\.?\s?o\.? box|"
+                           r"tel|phone|ph|fax|mobile|cell|email|e-mail|www|http|jalan|lot|korangi|site area)\b|@|\+?\d[\d\s-]{6,}",
+                           re.IGNORECASE)
+LABELS = {"raw_material": "Raw Material", "manufacturer": "Manufacturer", "supplier": "Supplier"}
+
+
+def _short_name(value):
+    """The part before the address: first line, cut at the first comma, dash, bracket or address word."""
+    first = re.split(r"[\n\r]", value.strip())[0]
+    match = ADDRESS_WORDS.search(first)
+    if match:
+        first = first[:match.start()]
+    first = re.split(r",|;| - | – |\(", first)[0]
+    return re.sub(r"\s+", " ", first).strip(" .,-")
+
+
+def name_advice(field, value):
+    """Advice when a name field holds an address, contact details or a long text instead of a plain name."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    too_long = len(value) > NAME_LIMITS[field]
+    has_address = field != "raw_material" and bool(ADDRESS_WORDS.search(value) or value.count(",") >= 2 or "\n" in value)
+    if not (too_long or has_address):
+        return None
+    short = _short_name(value)
+    what = "the company name" if field != "raw_material" else "the material name as on its documents"
+    text = f"{LABELS[field]}: only {what} is needed here; address, phone, email or long descriptions are not required."
+    if short and short.lower() != value.lower() and len(short) >= 3:
+        text += f' For example: "{short}".'
+    return {"field": field, "text": text, "suggestion": short if short and short.lower() != value.lower() else ""}
 
 
 def _require_admin():
@@ -80,6 +113,10 @@ def check(values):
         elif row.get("documents") == "Halal Certificate":
             add("warn", "Halal Certificate: enter its expiry date.")
 
+    names = [advice for advice in (name_advice(field, values.get(field)) for field in NAME_LIMITS) if advice]
+    for advice in names:
+        add("warn", advice["text"])
+
     supplier, manufacturer = (values.get("supplier") or "").strip(), (values.get("manufacturer") or "").strip()
     if supplier and manufacturer and supplier.lower() == manufacturer.lower():
         add("info", "Supplier is the same as the manufacturer; you may leave Supplier empty.")
@@ -90,7 +127,7 @@ def check(values):
     else:
         next_step = f"Status: {state}. SANHA will inform you of any further need."
     return {"query_type": (rules or {}).get("query_type"), "guidance": (rules or {}).get("guidance", ""), "documents": documents,
-            "items": items, "ready": not blocking, "next_step": next_step}
+            "items": items, "ready": not blocking, "next_step": next_step, "names": names}
 
 
 @frappe.whitelist()

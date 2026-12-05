@@ -56,7 +56,7 @@ AGENTS = {
     "vision": "Reading documents (PDF and images)",
     "chat": "General chat and summaries",
 }
-AGENT_OF_TASK = {"review": "review", "query_assistant": "assistant", "query_assistant_search": "assistant",
+AGENT_OF_TASK = {"review": "review", "query_assistant": "assistant", "query_assistant_search": "assistant", "client_check": "assistant",
                  "material_memory": "memory", "vision": "vision", "chat": "chat", "knowledge_summary": "chat"}
 
 
