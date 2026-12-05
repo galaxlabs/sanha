@@ -15,7 +15,7 @@ ADDRESS_WORDS = re.compile(r"\b(road|rd|street|st|avenue|plot|floor|suite|block|
                            r"tel|phone|ph|fax|mobile|cell|email|e-mail|www|http|jalan|lot|korangi|site area)\b|@|\+?\d[\d\s-]{6,}",
                            re.IGNORECASE)
 LABELS = {"raw_material": "Raw Material", "manufacturer": "Manufacturer", "supplier": "Supplier",
-          "manufacturer_contact": "Manufacturer Email", "supplier_contact": "Supplier Email"}
+          "manufacturer_contact": "Manufacturer Email / Phone", "supplier_contact": "Supplier Email / Phone"}
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PHONE = re.compile(r"\+?\d[\d\s()-]{6,}\d")
 
@@ -33,7 +33,7 @@ def contact_advice(field, value):
     if not emails and PHONE.fullmatch(value):
         return None
     suggestion = emails[0] if emails else ""
-    text = f"{LABELS[field]}: write only the email address of the company (e.g. info@company.com); the postal address or name is not needed here."
+    text = f"{LABELS[field]}: write only an email address or a phone number of the company (e.g. info@company.com or +92 21 1234567); the postal address or name is not needed here."
     if suggestion:
         text += f' For example: "{suggestion}".'
     return {"field": field, "text": text, "suggestion": suggestion}
