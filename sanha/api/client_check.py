@@ -34,7 +34,7 @@ def _signature(doc):
 
 
 def _key(doc):
-    return f"client-check:v1:{doc.name}:{_signature(doc)}"
+    return f"client-check:v2:{doc.name}:{_signature(doc)}"
 
 
 def _rules(doc):
@@ -72,11 +72,16 @@ a Halal Declaration written by the company itself is not a Halal Certificate fro
 missing or expired dates (date_facts are established by code; repeat them, do not contradict them) and dates that differ
 between what was entered and what the document shows; (3) say whether the document is about this exact material and this
 manufacturer; (4) list exactly what information or documents the client should obtain, and from whom (manufacturer or
-supplier); (5) give an outlook: "looks_complete" (nothing obvious missing), "may_need_more" (it can go ahead but SANHA may
+supplier); (5) list documents_needed: the documents SANHA is likely to need for THIS raw material and Query Type
+(start from required_documents, then add what this kind of material usually needs, e.g. a source or origin statement for
+gelatin, glycerine or emulsifiers, a composition/MSDS for chemicals, a food-contact or material declaration for packaging),
+each with a short reason and whether it is already attached; (6) give an outlook: "looks_complete" (nothing obvious missing), "may_need_more" (it can go ahead but SANHA may
 ask for more), or "likely_return" (it will probably be returned for missing or invalid documents).
 Return compact JSON only: {"summary": str (<=300 chars), "findings": [{"text": str, "document": "D1"|null, "kind": "ok"|"problem"|"date"|"info"}] (<=6, each <=220 chars),
 "request_items": [{"item": str (<=160 chars, written as something to ask for, e.g. "A valid halal certificate from a recognised certification body that names Glycerine USP"), "ask_from": "manufacturer"|"supplier"}] (<=6),
-"outlook": "looks_complete"|"may_need_more"|"likely_return", "outlook_text": str (<=220 chars)}."""
+"documents_needed": [{"document": str (<=80 chars), "reason": str (<=160 chars), "attached": true|false}] (<=6),
+"outlook": "looks_complete"|"may_need_more"|"likely_return", "outlook_text": str (<=220 chars)}.
+If no documents are attached, still give documents_needed and use outlook "likely_return"."""
 
 
 def _review(doc):
@@ -112,6 +117,8 @@ def _review(doc):
                               for f in (parsed.get("findings") or []) if isinstance(f, dict) and f.get("text")][:6]
         result["request_items"] = [{"item": str(r.get("item") or "")[:200], "ask_from": "supplier" if r.get("ask_from") == "supplier" else "manufacturer"}
                                    for r in (parsed.get("request_items") or []) if isinstance(r, dict) and r.get("item")][:6]
+        result["documents_needed"] = [{"document": str(d.get("document") or "")[:100], "reason": str(d.get("reason") or "")[:200], "attached": bool(d.get("attached"))}
+                                      for d in (parsed.get("documents_needed") or []) if isinstance(d, dict) and d.get("document")][:6]
         result["outlook"] = parsed.get("outlook") if parsed.get("outlook") in OUTLOOKS else "may_need_more"
         result["outlook_text"] = str(parsed.get("outlook_text") or "")[:300]
         result["status"] = "complete"
@@ -135,8 +142,8 @@ def start(query, force=0):
     cached = frappe.cache().get_value(_key(doc))
     if cached and not frappe.utils.cint(force):
         return {"result": cached}
-    if not doc.get("documents"):
-        return {"result": None, "message": "Attach documents first; the AI check reads them."}
+    if not (doc.get("raw_material") or "").strip() or not doc.get("query_types"):
+        return {"result": None, "message": "Enter the raw material and Query Type and save; the AI will then say which documents it needs."}
     counter = f"client-check-runs:{frappe.session.user}:{nowdate()}"
     runs = frappe.cache().get_value(counter) or 0
     if runs >= DAILY_RUNS_PER_USER and not is_staff(frappe.session.user):
@@ -189,6 +196,8 @@ def draft_email(query, recipient="manufacturer"):
     check = frappe.cache().get_value(_key(doc)) or {}
     items = [row["item"] for row in check.get("request_items") or [] if row.get("ask_from") == recipient] or \
             [row["item"] for row in check.get("request_items") or []]
+    if not items:
+        items = [row["document"] + (" (" + row["reason"] + ")" if row.get("reason") else "") for row in check.get("documents_needed") or [] if not row.get("attached")]
     if not items:
         items = ["A valid halal certificate from a recognised halal certification body that names this exact product",
                  "The latest Material Safety Data Sheet (MSDS) with the full composition section"]
