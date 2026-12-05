@@ -37,7 +37,14 @@ def contacts():
     sent = {recipient: int(count) for recipient, count in frappe.db.sql("SELECT recipient, COUNT(name) FROM `tabPortal Message` WHERE sender=%s GROUP BY recipient", (user,))}
     recent = {sender: int(count) for sender, count in frappe.db.sql("SELECT sender, COUNT(name) FROM `tabPortal Message` WHERE recipient=%s AND creation >= NOW() - INTERVAL 1 DAY GROUP BY sender", (user,))}
     shown = STAFF if is_staff(user) else CLIENT_CONTACT_ROLES
-    people = [{**row, "departments": sorted(shown.intersection(frappe.get_roles(row.name))) or ["Client"], "unread": unread.get(row.name, 0), "last_received_at": last.get(row.name), "total_messages": received.get(row.name, 0) + sent.get(row.name, 0), "new_messages": recent.get(row.name, 0)} for row in rows if allowed_contact(user, row.name)]
+    # Last message with each person, in either direction (newest first; the first seen per person wins).
+    latest = {}
+    for sender, recipient, body, when in frappe.db.sql("""SELECT sender, recipient, message, creation FROM `tabPortal Message`
+            WHERE (sender=%s OR recipient=%s) AND IFNULL(is_system, 0)=0 ORDER BY creation DESC LIMIT 3000""", (user, user)):
+        other = recipient if sender == user else sender
+        if other not in latest:
+            latest[other] = {"last_message": re.sub(r"\s+", " ", body or "")[:90], "last_at": str(when), "last_mine": sender == user}
+    people = [{**row, "departments": sorted(shown.intersection(frappe.get_roles(row.name))) or ["Client"], "unread": unread.get(row.name, 0), "last_received_at": last.get(row.name), "total_messages": received.get(row.name, 0) + sent.get(row.name, 0), "new_messages": recent.get(row.name, 0), **latest.get(row.name, {})} for row in rows if allowed_contact(user, row.name)]
     from sanha.api import system_messages
     notices = system_messages.contact_row(user)
     return ([notices] if notices else []) + people
