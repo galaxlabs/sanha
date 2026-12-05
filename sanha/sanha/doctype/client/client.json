@@ -276,7 +276,7 @@
    "label": "Username",
    "read_only": 1,
    "no_copy": 1,
-   "description": "Portal login name (the client's email); set automatically."
+   "description": "Portal login username (from the user account); set automatically. The client can also log in with the email."
   }
  ],
  "hide_toolbar": 1,

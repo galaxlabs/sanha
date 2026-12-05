@@ -67,8 +67,9 @@ class Client(Document):
         self.ensure_user_permissions(email)
 
         # The portal login name, shown on the client record.
-        if self.get("username") != user.name:
-            self.db_set("username", user.name, update_modified=False)
+        login = user.username or user.name
+        if self.get("username") != login:
+            self.db_set("username", login, update_modified=False)
 
     def get_or_create_user(self, email: str):
         """Create or reuse User doc by email (User.name)."""

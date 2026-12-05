@@ -89,7 +89,7 @@ def account(client):
     return {
         "client": doc.name, "email": email, "checks": checks,
         # The portal login name is the user id (the client email); Frappe also keeps a short username.
-        "username": user.name if user else email, "short_username": (user.username or "") if user else "",
+        "username": (user.username or user.name) if user else "", "short_username": (user.username or "") if user else "",
         "missing": [key for key, ok in checks.items() if not ok],
         "user": {"first_name": user.first_name, "last_name": user.last_name, "mobile_no": user.mobile_no, "enabled": user.enabled,
                  "last_login": str(user.last_login or "") or None, "password_set_on": str(user.last_password_reset_date or "") or None,
