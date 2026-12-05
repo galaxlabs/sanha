@@ -8,7 +8,9 @@
  "engine": "InnoDB",
  "field_order": [
   "query_type_name",
-  "description"
+  "description",
+  "client_guidance",
+  "documents_needed"
  ],
  "fields": [
   {
@@ -21,11 +23,22 @@
    "fieldname": "description",
    "fieldtype": "Data",
    "label": "Description"
+  },
+  {
+   "fieldname": "client_guidance",
+   "fieldtype": "Small Text",
+   "label": "Guidance for clients"
+  },
+  {
+   "fieldname": "documents_needed",
+   "fieldtype": "Table",
+   "label": "Documents needed",
+   "options": "Query Type Document"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2024-06-11 17:46:46.251232",
+ "modified": "2026-12-05 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Sanha",
  "name": "Query Types",
