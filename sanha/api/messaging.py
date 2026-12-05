@@ -7,6 +7,8 @@ from sanha.api.auth import _find_client
 STAFF = {"Admin", "System Manager", "Administrator", "Evaluation", "SB User", "Certificate Manager"}
 # Roles that can be contacted in messaging. System Manager is not listed; the Web Admin account keeps Admin.
 CONTACT_ROLES = {"Admin", "Evaluation", "SB User", "Certificate Manager"}
+# Clients write only to these departments; Certificate Manager is internal and not shown to clients.
+CLIENT_CONTACT_ROLES = {"Admin", "Evaluation", "SB User"}
 
 
 def is_staff(user):
@@ -19,7 +21,7 @@ def allowed_contact(user, other):
     if user == other or other in {"Guest", "Administrator"} or not frappe.db.get_value("User", other, "enabled"):
         return False
     if is_staff(other):
-        return bool(CONTACT_ROLES.intersection(frappe.get_roles(other)))
+        return bool((CONTACT_ROLES if is_staff(user) else CLIENT_CONTACT_ROLES).intersection(frappe.get_roles(other)))
     return is_staff(user) and "Client" in frappe.get_roles(other)
 
 
@@ -34,7 +36,8 @@ def contacts():
     received = {sender: int(count) for sender, count in frappe.db.sql("SELECT sender, COUNT(name) FROM `tabPortal Message` WHERE recipient=%s GROUP BY sender", (user,))}
     sent = {recipient: int(count) for recipient, count in frappe.db.sql("SELECT recipient, COUNT(name) FROM `tabPortal Message` WHERE sender=%s GROUP BY recipient", (user,))}
     recent = {sender: int(count) for sender, count in frappe.db.sql("SELECT sender, COUNT(name) FROM `tabPortal Message` WHERE recipient=%s AND creation >= NOW() - INTERVAL 1 DAY GROUP BY sender", (user,))}
-    people = [{**row, "departments": sorted(STAFF.intersection(frappe.get_roles(row.name))) or ["Client"], "unread": unread.get(row.name, 0), "last_received_at": last.get(row.name), "total_messages": received.get(row.name, 0) + sent.get(row.name, 0), "new_messages": recent.get(row.name, 0)} for row in rows if allowed_contact(user, row.name)]
+    shown = STAFF if is_staff(user) else CLIENT_CONTACT_ROLES
+    people = [{**row, "departments": sorted(shown.intersection(frappe.get_roles(row.name))) or ["Client"], "unread": unread.get(row.name, 0), "last_received_at": last.get(row.name), "total_messages": received.get(row.name, 0) + sent.get(row.name, 0), "new_messages": recent.get(row.name, 0)} for row in rows if allowed_contact(user, row.name)]
     from sanha.api import system_messages
     notices = system_messages.contact_row(user)
     return ([notices] if notices else []) + people
