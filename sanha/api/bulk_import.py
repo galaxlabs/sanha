@@ -21,7 +21,7 @@ COLUMNS = [
     ("query_types", "Query Type", True, "Choose from the list (see the Query Types sheet)."),
     ("manufacturer", "Manufacturer", False, "Company that makes the material, as on the manufacturer's certificate or specification."),
     ("manufacturer_contact", "Manufacturer Contact", False, "Email or phone of the manufacturer (optional)."),
-    ("supplier", "Supplier", False, "Company you buy from, if it is not the manufacturer. Leave empty if you buy directly."),
+    ("supplier", "Supplier", False, "Company you buy from. If you buy directly from the manufacturer, write the manufacturer's name here too."),
     ("supplier_contact", "Supplier Contact", False, "Email or phone of the supplier (optional)."),
 ]
 STAFF_COLUMN = ("client_code", "Client Code", False, "SANHA staff only: client code, if the file holds queries for several clients.")
@@ -118,7 +118,7 @@ def template(fmt="xlsx"):
         ("Raw Material", "Glycerine (Vegetable)"),
         ("Query Type", types[0] if types else ""),
         ("Manufacturer", "Wilmar Oleochemicals"),
-        ("Supplier", "ABC Traders (leave empty if bought directly)"),
+        ("Supplier", "ABC Traders (or the manufacturer's name if bought directly)"),
         ("", ""),
         ("Naming rule", "Write the manufacturer and supplier names exactly as on their certificates. Do not add city or 'Pvt Ltd' variations that differ from the documents."),
     ]

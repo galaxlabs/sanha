@@ -14,7 +14,29 @@ NAME_LIMITS = {"raw_material": 80, "manufacturer": 70, "supplier": 70}
 ADDRESS_WORDS = re.compile(r"\b(road|rd|street|st|avenue|plot|floor|suite|block|sector|phase|zone|estate|industrial area|p\.?\s?o\.? box|"
                            r"tel|phone|ph|fax|mobile|cell|email|e-mail|www|http|jalan|lot|korangi|site area)\b|@|\+?\d[\d\s-]{6,}",
                            re.IGNORECASE)
-LABELS = {"raw_material": "Raw Material", "manufacturer": "Manufacturer", "supplier": "Supplier"}
+LABELS = {"raw_material": "Raw Material", "manufacturer": "Manufacturer", "supplier": "Supplier",
+          "manufacturer_contact": "Manufacturer Email", "supplier_contact": "Supplier Email"}
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE = re.compile(r"\+?\d[\d\s()-]{6,}\d")
+
+
+def contact_advice(field, value):
+    """A contact box should hold one email (or a phone number), not an address or a company name."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    emails = EMAIL.findall(value)
+    rest = EMAIL.sub("", value)
+    rest = PHONE.sub("", rest).strip(" ,;/|-")
+    if emails and not rest:
+        return None
+    if not emails and PHONE.fullmatch(value):
+        return None
+    suggestion = emails[0] if emails else ""
+    text = f"{LABELS[field]}: write only the email address of the company (e.g. info@company.com); the postal address or name is not needed here."
+    if suggestion:
+        text += f' For example: "{suggestion}".'
+    return {"field": field, "text": text, "suggestion": suggestion}
 
 
 def _short_name(value):
@@ -81,6 +103,9 @@ def check(values):
     if not (values.get("manufacturer") or "").strip():
         add("missing", "Enter the manufacturer name as written on its halal certificate or specification.")
 
+    if not any(row.get("attachment") for row in rows):
+        add("missing", "Attach at least one document (for example the halal certificate or MSDS) before submitting.")
+
     attached = {}
     for row in rows:
         if row.get("documents") and row.get("attachment"):
@@ -114,16 +139,22 @@ def check(values):
             add("warn", "Halal Certificate: enter its expiry date.")
 
     names = [advice for advice in (name_advice(field, values.get(field)) for field in NAME_LIMITS) if advice]
+    names += [advice for advice in (contact_advice(field, values.get(field)) for field in ("manufacturer_contact", "supplier_contact")) if advice]
     for advice in names:
         add("warn", advice["text"])
 
     supplier, manufacturer = (values.get("supplier") or "").strip(), (values.get("manufacturer") or "").strip()
-    if supplier and manufacturer and supplier.lower() == manufacturer.lower():
-        add("info", "Supplier is the same as the manufacturer; you may leave Supplier empty.")
+    if manufacturer and not supplier:
+        add("info", "Supplier is empty. If you buy directly from the manufacturer, write the manufacturer's name in Supplier too.")
 
     blocking = [item for item in items if item["kind"] == "missing"]
+    from sanha.auto_submission import auto_submission_enabled
+    auto = state == "Draft" and auto_submission_enabled()
     if state in ("Draft", "Returned"):
         next_step = "Ready to submit." if not blocking else f"{len(blocking)} item(s) to complete before submitting."
+        if auto:
+            next_step += " Saved drafts that are complete are submitted automatically 5 minutes after saving." if not blocking \
+                else " It will not be submitted until these are done."
     else:
         next_step = f"Status: {state}. SANHA will inform you of any further need."
     return {"query_type": (rules or {}).get("query_type"), "guidance": (rules or {}).get("guidance", ""), "documents": documents,
